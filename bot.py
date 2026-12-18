@@ -128,12 +128,26 @@ TICKER_RE = re.compile(
 )
 
 
+
 def find_ticker(item):
     text = item["title"] + " " + item["desc"]
-    match = TICKER_RE.search(text)
 
+    # 거래소 이름과 함께 표시된 티커
+    match = TICKER_RE.search(text)
     if match:
         return match.group(1).upper()
+
+    # 뉴스 제목에 단독 괄호로 표시된 티커
+    matches = re.findall(r"\(([A-Z]{1,5})\)", text)
+
+    ignored = {
+        "USA", "CEO", "FDA", "SEC", "IPO",
+        "LLC", "INC", "PLC", "NYSE", "NASDAQ"
+    }
+
+    for ticker in matches:
+        if ticker not in ignored:
+            return ticker
 
     return None
 
