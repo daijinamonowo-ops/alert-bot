@@ -12,6 +12,7 @@
 
 실행
   python bot.py                    # 실제 수집·발송
+  python bot.py --watch            # 약 4분간 45초 간격으로 반복 수집
   python bot.py --dry-run          # 발송하지 않고 감지 결과만 로그 출력
   python bot.py --test-telegram    # 텔레그램 테스트 메시지 1건 발송
   python bot.py --self-test        # 네트워크 없이 내부 로직 점검
@@ -32,6 +33,7 @@ import xml.etree.ElementTree as ET
 import zlib
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from zoneinfo import ZoneInfo
 
 # ============================================================
 # 환경변수 / 설정
@@ -61,14 +63,47 @@ WATCHLIST_FILE = os.environ.get("WATCHLIST_FILE", "watchlist.json")
 ALERTS_FILE = os.environ.get("ALERTS_FILE", "alerts.json")
 
 PR_NEWSWIRE_RSS = "https://www.prnewswire.com/rss/news-releases-list.rss"
-SEC_8K_ATOM = (
-    "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent"
-    "&type=8-K&company=&dateb=&owner=include&count=100&output=atom"
+GLOBENEWSWIRE_RSS = (
+    "https://www.globenewswire.com/RssFeed/orgclass/1/feedTitle/"
+    "GlobeNewswire%20-%20News%20About%20Public%20Companies"
 )
-SEC_6K_ATOM = (
-    "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent"
-    "&type=6-K&company=&dateb=&owner=include&count=100&output=atom"
-)
+GLOBENEWSWIRE_EARNINGS_RSS = "https://www.globenewswire.com/RssFeed/subjectcode/13/feedTitle/GlobeNewswire%20-%20Earnings"
+GLOBENEWSWIRE_MA_RSS = "https://www.globenewswire.com/RssFeed/subjectcode/27/feedTitle/GlobeNewswire%20-%20Mergers%20and%20Acquisitions"
+BUSINESS_WIRE_RSS = "https://feed.businesswire.com/rss/home/?rss=G1QFDERJXkJcFVJYWQ=="
+NEWSWIRE_RSS = "https://www.newswire.com/newsroom/rss"
+NASDAQ_HALTS_RSS = "https://www.nasdaqtrader.com/rss.aspx?feed=tradehalts"
+PDUFA_EVENTS_API = "https://www.pdufa.bio/api/v1/events"
+SHORT_INTEREST_API = "https://api.quotelinks.com/v1/short/{ticker}"
+
+def _sec_atom(form_type, count=100):
+    return (
+        "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent"
+        f"&type={urllib.parse.quote(form_type)}&company=&dateb=&owner=include"
+        f"&count={count}&output=atom"
+    )
+
+SEC_8K_ATOM = _sec_atom("8-K")
+SEC_6K_ATOM = _sec_atom("6-K")
+SEC_FORM4_ATOM = _sec_atom("4")
+SEC_13D_ATOM = _sec_atom("SC 13D")
+
+# (주소, 출처 표시, 한 번에 처리할 최신 항목 수)
+PRESS_RELEASE_FEEDS = [
+    (PR_NEWSWIRE_RSS, "PR Newswire", 200),
+    (GLOBENEWSWIRE_RSS, "GlobeNewswire", 200),
+    (GLOBENEWSWIRE_EARNINGS_RSS, "GlobeNewswire", 100),
+    (GLOBENEWSWIRE_MA_RSS, "GlobeNewswire", 100),
+    (BUSINESS_WIRE_RSS, "Business Wire", 300),
+    (NEWSWIRE_RSS, "Newswire.com", 200),
+]
+SEC_CATALYST_FEEDS = [
+    (SEC_8K_ATOM, "SEC 공시 (8-K)", 100),
+    (SEC_6K_ATOM, "SEC 공시 (6-K)", 100),
+]
+INSIDER_MIN_BUY_USD = float(os.environ.get("INSIDER_MIN_BUY_USD", "25000"))
+SCHEDULED_PRICE_LOOKUP_LIMIT = int(os.environ.get("SCHEDULED_PRICE_LOOKUP_LIMIT", "40"))
+WATCH_SECONDS = int(os.environ.get("WATCH_SECONDS", "240"))
+WATCH_INTERVAL_SECONDS = int(os.environ.get("WATCH_INTERVAL_SECONDS", "45"))
 # 거래소 정보가 있는 파일을 먼저 읽어 OTC·비상장 종목을 제외한다.
 SEC_TICKER_URLS = [
     "https://www.sec.gov/files/company_tickers_exchange.json",
@@ -128,7 +163,7 @@ CATALYST_RULES = [
 
     # 파트너십 / 라이선스
     ("파트너십/라이선스", "전략적 파트너십", r"strategic partnership|strategic collaboration|joint venture|collaboration agreement", False),
-    ("파트너십/라이선스", "독점 라이선스·글로벌 권리 계약", r"exclusive (license|licensing|rights|distribution)|global (license|licensing|rights)|worldwide (license|licensing|rights)", True),
+    ("파트너십/라이선스", "독점 라이선스·글로벌 권리 계약", r"(?<!non-)(?<!non)exclusive (license|licensing|rights|distribution)|global (license|licensing|rights)|worldwide (license|licensing|rights)", True),
     ("파트너십/라이선스", "라이선스 계약", r"licensing agreement|license agreement|distribution agreement", False),
     ("파트너십/라이선스", "글로벌 협력·공동 사업", r"global partnership|co-development|research collaboration|commercialization agreement", False),
 
@@ -269,16 +304,19 @@ def parse_datetime(value):
 # ============================================================
 # Telegram: GET 없이 POST 한 번만 보낸다.
 # ============================================================
-def send_telegram(message):
+def send_telegram(message, buttons=None):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
         raise RuntimeError("TELEGRAM_TOKEN 또는 TELEGRAM_CHAT_ID 환경변수가 없습니다.")
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-    payload = json.dumps({
+    body = {
         "chat_id": TELEGRAM_CHAT_ID,
         "text": message[:4096],
         "parse_mode": "HTML",
         "disable_web_page_preview": True,
-    }).encode("utf-8")
+    }
+    if buttons:
+        body["reply_markup"] = {"inline_keyboard": [buttons]}
+    payload = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
         url,
         data=payload,
@@ -339,14 +377,21 @@ def parse_sec_tickers(raw):
     return by_ticker, by_cik
 
 
+_SEC_TICKER_CACHE = None
+
+
 def load_sec_tickers():
+    global _SEC_TICKER_CACHE
+    if _SEC_TICKER_CACHE is not None:
+        return _SEC_TICKER_CACHE
     for url in SEC_TICKER_URLS:
         try:
             raw = json.loads(fetch_text(url, headers={"Accept": "application/json"}, timeout=30))
             by_ticker, by_cik = parse_sec_tickers(raw)
             if by_ticker:
                 log("SEC 티커 로드", len(by_ticker), "개")
-                return by_ticker, by_cik
+                _SEC_TICKER_CACHE = (by_ticker, by_cik)
+                return _SEC_TICKER_CACHE
         except Exception as e:
             log("수집 실패", "SEC 티커 목록", url, repr(e))
     return {}, {}
@@ -494,9 +539,14 @@ def detect_catalysts(text):
     for category, label, pattern, strong in CATALYST_RULES:
         if label in seen_labels:
             continue
-        match = re.search(pattern, text or "", flags=re.I)
-        if match:
+        for match in re.finditer(pattern, text or "", flags=re.I):
             evidence = _evidence_sentence(text, match.start(), match.end())
+            # 법률 용어 정의 문장은 실제 발표가 아니므로 촉매로 세지 않는다.
+            if re.search(
+                r'["”]\s+means\b|\bshall mean\b|\bas defined in\b|\bdefined term\b',
+                evidence, re.I,
+            ):
+                continue
             # 해지·철회·실패 문맥의 키워드는 긍정 촉매로 세지 않는다.
             if label not in NEGATIVE_LABELS and re.search(
                 r"terminat|withdraw|rejected|failed to|did not meet|missed"
@@ -512,6 +562,7 @@ def detect_catalysts(text):
                 "negative": label in NEGATIVE_LABELS,
             })
             seen_labels.add(label)
+            break
     return matches
 
 
@@ -624,7 +675,13 @@ def _unique_values(values):
 
 
 def _parse_warrants(text):
-    sentences = _relevant_sentences(text, r"\bwarrants?\b")
+    sentences = [
+        sentence for sentence in _relevant_sentences(text, r"\bwarrants?\b")
+        if not re.search(
+            r"represents? and warrants?|warrants? that\b|\bwarranty\b|\bwarranties\b",
+            sentence, re.I,
+        )
+    ]
     if not sentences:
         return None
     entries = []
@@ -684,6 +741,14 @@ def _parse_warrants(text):
         entry for entry in entries
         if entry["price"] is not None or round(entry["count"]) not in priced_counts
     ]
+    security_context = any(re.search(
+        r"warrants? to purchase|warrants? exercisable|exercise price|pre-funded|prefunded"
+        r"|issued[^.]{0,60}warrants?|outstanding warrants?|warrant agreement"
+        r"|shares issuable upon[^.]{0,40}exercise",
+        sentence, re.I,
+    ) for sentence in sentences)
+    if not entries and not prices and not security_context:
+        return None
     return {
         "entries": entries,
         "prices": _unique_values(prices),
@@ -752,7 +817,15 @@ def _parse_convertibles(text):
     shares = max(share_counts) if share_counts else None
     if shares is None and principal and price:
         shares = principal / price
+    has_note = any(re.search(
+        r"convertible\s+(?:note|notes|debenture|debentures|security|securities)",
+        sentence, re.I,
+    ) for sentence in sentences)
+    has_preferred = any(re.search(r"convertible preferred", sentence, re.I) for sentence in sentences)
+    if not has_note and not (principal or price or shares):
+        return None
     return {
+        "kind": "전환우선주" if has_preferred and not has_note else "전환사채",
         "principal": principal,
         "price": price,
         "prices": prices,
@@ -887,9 +960,26 @@ def _shares_outstanding(text):
 
 def _concrete_risk_evidence(text, pattern, required_pattern):
     for sentence in _relevant_sentences(text, pattern):
+        if re.search(
+            r"\bno (?:default|event of default|going concern|deficiency)\b"
+            r"|\bnot in default\b|\bwithout (?:a )?default\b"
+            r"|regained compliance|in compliance with",
+            sentence, re.I,
+        ):
+            continue
         if re.search(required_pattern, sentence, re.I):
             return re.sub(r"\s+", " ", sentence).strip()[:200]
     return ""
+
+
+def _fmt_date(value):
+    value = str(value or "").strip()
+    for fmt in ("%B %d, %Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(value, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    return value
 
 
 def build_risk_lines(text, current_price=None):
@@ -925,11 +1015,10 @@ def build_risk_lines(text, current_price=None):
         if warrants["blocker"]:
             details.append(f"보유 한도 {warrants['blocker']}")
         if warrants["expiration"]:
-            details.append(f"만료 {warrants['expiration']}")
+            details.append(f"만료 {_fmt_date(warrants['expiration'])}")
         if not details:
-            details.append(f"본문 언급: \"{warrants['evidence'][:160]}\"")
-            details.append("수량·행사가 확인 불가")
-        lines.append("⚠️ 워런트: " + " · ".join(details))
+            details.append("본문에 언급됐지만 수량·행사가는 확인 안 됨")
+        lines.append("워런트: " + " · ".join(details))
 
     convertibles = _parse_convertibles(text)
     if convertibles:
@@ -954,11 +1043,10 @@ def build_risk_lines(text, current_price=None):
         if convertibles["shares"]:
             details.append(f"전환 시 약 {_fmt_shares(convertibles['shares'])}")
         if convertibles["maturity"]:
-            details.append(f"만기 {convertibles['maturity']}")
+            details.append(f"만기 {_fmt_date(convertibles['maturity'])}")
         if not details:
-            details.append(f"본문 언급: \"{convertibles['evidence'][:160]}\"")
-            details.append("원금·전환가 확인 불가")
-        lines.append("⚠️ 전환사채: " + " · ".join(details))
+            details.append("본문에 언급됐지만 원금·전환가는 확인 안 됨")
+        lines.append(f"{convertibles.get('kind', '전환사채')}: " + " · ".join(details))
 
     offering = _parse_offering(text)
     if offering:
@@ -976,9 +1064,8 @@ def build_risk_lines(text, current_price=None):
         if offering["proceeds"]:
             details.append(f"조달액 {_fmt_money(offering['proceeds'])}")
         if not details:
-            details.append(f"본문 언급: \"{offering['evidence'][:160]}\"")
-            details.append("수량·발행가 확인 불가")
-        lines.append("⚠️ 증자: " + " · ".join(details))
+            details.append("본문에 언급됐지만 수량·발행가는 확인 안 됨")
+        lines.append("증자: " + " · ".join(details))
 
     atm = _parse_atm(text)
     if atm:
@@ -990,9 +1077,8 @@ def build_risk_lines(text, current_price=None):
                 potential_shares += atm_shares
                 details.append(f"현재가 전량 매도 가정 시 약 {_fmt_shares(atm_shares)}")
         if not details:
-            details.append(f"본문 언급: \"{atm['evidence'][:160]}\"")
-            details.append("한도 확인 불가")
-        lines.append("⚠️ ATM: " + " · ".join(details))
+            details.append("본문에 언급됐지만 한도는 확인 안 됨")
+        lines.append("ATM: " + " · ".join(details))
 
     shelf = _parse_shelf_or_resale(text)
     if shelf and (shelf["amount"] or shelf["shares"]):
@@ -1001,7 +1087,7 @@ def build_risk_lines(text, current_price=None):
             details.append(f"등록 한도 {_fmt_money(shelf['amount'])}")
         if shelf["shares"]:
             details.append(f"재판매 등록 {_fmt_shares(shelf['shares'])}")
-        lines.append("⚠️ 선반등록/재판매: " + " · ".join(details))
+        lines.append("선반등록/재판매: " + " · ".join(details))
 
     reverse = _concrete_risk_evidence(
         text,
@@ -1011,7 +1097,7 @@ def build_risk_lines(text, current_price=None):
     if reverse:
         ratio = re.search(r"1-for-(\d+)", reverse, re.I)
         lines.append(
-            "⚠️ 역분할: " + (f"1-for-{ratio.group(1)}" if ratio else reverse[:160])
+            "역분할: " + (f"{ratio.group(1)}주를 1주로 합치는 역분할" if ratio else "역분할 발표 확인")
         )
 
     listing = _concrete_risk_evidence(
@@ -1020,7 +1106,16 @@ def build_risk_lines(text, current_price=None):
         r"received|notice|determination|non-compliance|failed to|not in compliance",
     )
     if listing:
-        lines.append(f"⚠️ 상장 위험: \"{listing[:180]}\"")
+        low = listing.lower()
+        if "minimum bid" in low:
+            reason = "최소 주가 기준 미달"
+        elif "deficiency" in low:
+            reason = "상장 유지 미달 통지"
+        elif "delisting" in low:
+            reason = "상장폐지 관련 통지"
+        else:
+            reason = "상장 유지 기준 미달"
+        lines.append(f"상장 위험: {reason}")
 
     going = _concrete_risk_evidence(
         text,
@@ -1028,7 +1123,14 @@ def build_risk_lines(text, current_price=None):
         r"substantial doubt|going concern|occurred|notice of default|filed|petition",
     )
     if going:
-        lines.append(f"⚠️ 존속/채무 위험: \"{going[:180]}\"")
+        low = going.lower()
+        if "going concern" in low:
+            reason = "계속기업 불확실성"
+        elif "bankruptcy" in low or "chapter 11" in low:
+            reason = "파산 신청"
+        else:
+            reason = "채무불이행 발생"
+        lines.append(f"존속/채무 위험: {reason}")
 
     total_new = immediate_shares + potential_shares
     if total_new:
@@ -1044,7 +1146,7 @@ def build_risk_lines(text, current_price=None):
             )
         else:
             parts.append("발행주식수 확인 불가라 희석률은 계산 불가")
-        lines.append(f"잠재 희석 물량: 약 {_fmt_shares(total_new)} (" + " · ".join(parts) + ")")
+        lines.append(f"잠재 희석: 약 {_fmt_shares(total_new)} (" + " · ".join(parts) + ")")
 
     return lines[:7]
 
@@ -1052,8 +1154,7 @@ def build_risk_lines(text, current_price=None):
 # ============================================================
 # RSS / Atom 수집
 # ============================================================
-def fetch_feed_items(url, source):
-    raw = fetch_text(url, timeout=30)
+def parse_feed_items(raw, source, limit=None):
     root = ET.fromstring(raw.encode("utf-8"))
     items = []
     for node in root.iter():
@@ -1081,13 +1182,14 @@ def fetch_feed_items(url, source):
             fields.get("pubdate", "") or fields.get("published", "") or fields.get("updated", "")
         )
         cik = ""
-        m = re.search(r"\((\d{6,10})\)\s*\(Filer\)", title, re.I)
+        m = re.search(r"\((\d{6,10})\)\s*\((?:Filer|Subject|Reporting)\)", title, re.I)
         if m:
             cik = m.group(1).lstrip("0")
         company = ""
-        m = re.match(r"(?:8-K|6-K)\s*-\s*(.+?)\s*\(\d{6,10}\)", title, re.I)
+        m = re.match(r"(?:8-K|6-K|4|SC 13D(?:/A)?)\s*-\s*(.+?)\s*\(\d{6,10}\)", title, re.I)
         if m:
             company = m.group(1).strip()
+        form_match = re.match(r"(8-K|6-K|4|SC 13D(?:/A)?)\s*-", title, re.I)
         items.append({
             "id": guid,
             "title": title,
@@ -1098,9 +1200,24 @@ def fetch_feed_items(url, source):
             "source": source,
             "cik": cik,
             "company": company,
+            "form": form_match.group(1).upper() if form_match else "",
             "body": "",
         })
+        if limit and len(items) >= limit:
+            break
     return items
+
+
+def fetch_feed_items(url, source, limit=None):
+    return parse_feed_items(fetch_text(url, timeout=30), source, limit=limit)
+
+
+def headline_key(title):
+    """여러 와이어에 같은 제목으로 실린 보도자료를 하나로 묶는 키."""
+    text = html.unescape(str(title or "")).lower()
+    text = re.sub(r"^\s*(?:pr newswire|globe ?newswire|business wire|accesswire|newswire\.com)\s*[-:|]\s*", "", text)
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    return " ".join(text.split())
 
 
 # ============================================================
@@ -1233,7 +1350,8 @@ def _alpaca_get(path):
 def get_alpaca_info(ticker):
     info = {
         "price": None, "volume": None, "avg_volume": None,
-        "ratio": None, "note": "",
+        "ratio": None, "note": "", "prev_close": None, "change_pct": None,
+        "sip_avg_volume": None,
     }
     if not ALPACA_API_KEY or not ALPACA_SECRET_KEY:
         info["note"] = "Alpaca 키가 설정되지 않아 확인 불가"
@@ -1243,8 +1361,10 @@ def get_alpaca_info(ticker):
         snap = _alpaca_get(f"/v2/stocks/{symbol}/snapshot?feed=iex")
         latest = snap.get("latestTrade") or {}
         daily = snap.get("dailyBar") or {}
+        prev_daily = snap.get("prevDailyBar") or {}
         info["price"] = latest.get("p") or daily.get("c")
         info["volume"] = daily.get("v")
+        info["prev_close"] = prev_daily.get("c")
     except Exception as e:
         log("수집 실패", "Alpaca snapshot", ticker, repr(e))
         info["note"] = "Alpaca 시세 조회 실패"
@@ -1270,8 +1390,29 @@ def get_alpaca_info(ticker):
         log("수집 실패", "Alpaca bars", ticker, repr(e))
         if not info["note"]:
             info["note"] = "Alpaca 거래량 조회 실패"
+    # 15분 지연 SIP 일봉으로 전체시장 평균거래량을 따로 계산한다.
+    try:
+        end = datetime.now(timezone.utc) - timedelta(minutes=16)
+        start = end - timedelta(days=45)
+        sip_data = _alpaca_get(
+            f"/v2/stocks/{symbol}/bars?timeframe=1Day"
+            f"&start={start.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+            f"&end={end.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+            f"&limit=30&feed=sip&sort=desc"
+        )
+        today_et = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+        sip_volumes = [
+            float(b["v"]) for b in (sip_data.get("bars") or [])
+            if b.get("v") is not None and not str(b.get("t", "")).startswith(today_et)
+        ][:20]
+        if sip_volumes:
+            info["sip_avg_volume"] = sum(sip_volumes) / len(sip_volumes)
+    except Exception as e:
+        log("수집 실패", "Alpaca SIP 평균거래량", ticker, repr(e))
     if info["volume"] is not None and info["avg_volume"]:
         info["ratio"] = float(info["volume"]) / float(info["avg_volume"])
+    if info["price"] is not None and info["prev_close"]:
+        info["change_pct"] = (float(info["price"]) / float(info["prev_close"]) - 1) * 100
     return info
 
 
@@ -1279,67 +1420,625 @@ def _fmt_num(value):
     return f"{float(value):,.0f}주" if value is not None else "확인 불가"
 
 
+
+# ============================================================
+# 판단 재료: 공매도, 핵심 숫자
+# ============================================================
+_SHORT_CACHE = {}
+
+
+def _find_dict_with_key(data, key):
+    if isinstance(data, dict):
+        if key in data:
+            return data
+        for value in data.values():
+            found = _find_dict_with_key(value, key)
+            if found is not None:
+                return found
+    elif isinstance(data, list):
+        for value in data:
+            found = _find_dict_with_key(value, key)
+            if found is not None:
+                return found
+    return None
+
+
+def _first_number(data, keys):
+    if isinstance(data, dict):
+        for key in keys:
+            value = data.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return float(value)
+        for value in data.values():
+            found = _first_number(value, keys)
+            if found is not None:
+                return found
+    elif isinstance(data, list):
+        for value in data:
+            found = _first_number(value, keys)
+            if found is not None:
+                return found
+    return None
+
+
+def parse_short_interest_response(data):
+    """quotelinks(FINRA 기반) 응답 형식이 조금 달라도 핵심 숫자만 뽑는다."""
+    row = _find_dict_with_key(data, "short_interest") or (data if isinstance(data, dict) else {})
+    short_shares = _first_number(row, ("short_interest", "shares_short", "shortInterest"))
+    days = _first_number(row, ("days_to_cover", "daysToCover"))
+    percent = _first_number(row, (
+        "short_percent_shares_outstanding", "short_percent_of_shares_outstanding",
+        "short_percentage", "short_percent", "si_float",
+    ))
+    if percent is not None and 0 < percent <= 1:
+        percent *= 100
+    float_shares = _first_number(data, (
+        "float_shares", "shares_float", "free_float", "float", "total_float",
+    ))
+    outstanding = _first_number(data, ("shares_outstanding", "sharesOutstanding"))
+    settlement = ""
+    if isinstance(row, dict):
+        settlement = str(row.get("settlement_date") or row.get("settlementDate") or row.get("date") or "")
+    if short_shares is None and days is None and percent is None:
+        return {}
+    return {
+        "short_shares": short_shares,
+        "days_to_cover": days,
+        "short_percent": percent,
+        "float_shares": float_shares,
+        "shares_outstanding": outstanding,
+        "settlement_date": settlement[:10],
+    }
+
+
+def get_short_interest(ticker):
+    ticker = ticker.upper()
+    if ticker in _SHORT_CACHE:
+        return _SHORT_CACHE[ticker]
+    result = {}
+    try:
+        raw = fetch_text(
+            SHORT_INTEREST_API.format(ticker=urllib.parse.quote(ticker)),
+            headers={"Accept": "application/json"}, timeout=12, retries=1,
+        )
+        result = parse_short_interest_response(json.loads(raw))
+    except Exception as e:
+        log("수집 실패", "공매도 자료", ticker, repr(e))
+    _SHORT_CACHE[ticker] = result
+    return result
+
+
+def extract_key_numbers(text):
+    """계약금액·환자수·매출 같은 핵심 숫자를 한국어로 뽑는다."""
+    found = []
+    patterns = [
+        ("계약·수주 규모", r"\$\s*" + _NUM + _SCALE + r"[^.]{0,60}\b(?:contract|award|order|agreement)\b"),
+        ("계약·수주 규모", r"\b(?:contract|award|order|agreement)\b[^$.]{0,60}\$\s*" + _NUM + _SCALE),
+        ("선급금", r"\$\s*" + _NUM + _SCALE + r"[^.]{0,40}\bupfront\b"),
+        ("선급금", r"\bupfront\b[^$.]{0,40}\$\s*" + _NUM + _SCALE),
+        ("마일스톤", r"\$\s*" + _NUM + _SCALE + r"[^.]{0,40}\bmilestone"),
+        ("매출", r"\brevenue\b[^$.]{0,50}\$\s*" + _NUM + _SCALE),
+        ("매출", r"\$\s*" + _NUM + _SCALE + r"[^.]{0,30}\brevenue\b"),
+    ]
+    seen_labels = set()
+    for label, pattern in patterns:
+        if label in seen_labels:
+            continue
+        for sentence in _relevant_sentences(text, pattern, limit=5):
+            value = _first_scaled(sentence, (pattern,))
+            if value:
+                found.append(f"{label} {_fmt_money(value)}")
+                seen_labels.add(label)
+                break
+    patient = re.search(r"\b([\d,]+)\s+(?:patients|participants|subjects)\b", text or "", re.I)
+    if patient:
+        found.append(f"임상 대상 {int(patient.group(1).replace(',', '')):,}명")
+    return found[:4]
+
+
+def _elapsed_text(item, now=None):
+    published_dt = item.get("published_dt") or parse_datetime(item.get("published", ""))
+    if not published_dt:
+        return ""
+    minutes = int(((now or datetime.now(timezone.utc)) - published_dt).total_seconds() // 60)
+    if minutes < 0:
+        return "발표 직후"
+    if minutes < 60:
+        return f"발표 후 {minutes}분"
+    if minutes < 60 * 24:
+        return f"발표 후 {minutes // 60}시간 {minutes % 60}분"
+    return f"발표 후 {minutes // (60 * 24)}일"
+
+
+CATALYST_EXPLANATIONS = {
+    "주요 임상 결과 발표": "임상시험의 핵심 결과가 발표됐어요.",
+    "긍정적인 임상 결과": "임상 결과가 긍정적으로 발표됐어요.",
+    "주요 평가지표 달성": "임상시험의 주요 목표를 달성했어요.",
+    "FDA 승인·허가": "미국 식품의약국(FDA) 승인 또는 허가가 확인됐어요.",
+    "FDA 신청 접수·심사": "FDA 신청 접수 또는 심사 일정이 확인됐어요.",
+    "Fast Track 지정": "FDA 신속 심사 대상(Fast Track)으로 지정됐어요.",
+    "Breakthrough Therapy 지정": "FDA 혁신 치료제(Breakthrough Therapy)로 지정됐어요.",
+    "Orphan Drug 지정": "FDA 희귀의약품(Orphan Drug)으로 지정됐어요.",
+    "임상 중단 해제": "임상시험 중단 조치가 해제됐어요.",
+    "정부·국방 계약 수주": "정부 또는 국방 관련 계약을 따냈어요.",
+    "계약 수주": "새 계약을 수주했어요.",
+    "인수·합병 확정 발표": "인수 또는 합병 계약이 확정 발표됐어요.",
+    "바이아웃·매각 검토 발표": "회사 매각이나 바이아웃 검토가 발표됐어요.",
+    "상업 생산·첫 상업 매출": "상업 생산이나 첫 상업 매출이 시작됐어요.",
+    "자원 발견·고품위 시추 결과": "자원 발견 또는 고품위 시추 결과가 발표됐어요.",
+    "우주·위성 계약": "우주 또는 위성 관련 계약이 확인됐어요.",
+    "독점 라이선스·글로벌 권리 계약": "독점 사용권이나 글로벌 권리 계약이 확인됐어요.",
+    "역대 최고 매출·실적": "역대 최고 수준의 매출 또는 실적이 발표됐어요.",
+    "흑자 전환": "흑자 전환이 확인됐어요.",
+}
+
+
+def toss_stock_url(ticker):
+    """토스증권 종목 화면 링크. 앱이 설치된 휴대폰에서는 앱으로 열릴 수 있다."""
+    return "https://www.tossinvest.com/stocks/" + urllib.parse.quote(ticker.upper()) + "/order"
+
+
+def _published_time_lines(item):
+    published_dt = item.get("published_dt") or parse_datetime(item.get("published", ""))
+    if not published_dt:
+        return ["발표 시각: 확인 불가"]
+    kst = published_dt.astimezone(ZoneInfo("Asia/Seoul"))
+    eastern = published_dt.astimezone(ZoneInfo("America/New_York"))
+    return [
+        f"발표 시각: {kst:%Y-%m-%d %H:%M} 한국시간",
+        f"미국 동부시간: {eastern:%Y-%m-%d %H:%M}",
+    ]
+
+
 def format_alert(number, ticker, company, item, matches, risks, market, exchange="", full_text=""):
-    """강한 촉매와 실제 위험 조건만 짧게 보여준다."""
+    """한국어로, 한눈에 읽히게 구간을 나눠 보여준다."""
+    esc = lambda s: html.escape(str(s or ""))
+    price = market.get("price")
+    price_text = _fmt_price(price) if price is not None else "가격 확인 불가"
+    source = item.get("source", "")
+    source_text = {
+        "SEC 공시 (8-K)": "SEC 8-K 공시",
+        "SEC 공시 (6-K)": "SEC 6-K 공시",
+    }.get(source, (source + " 보도자료") if source else "출처 확인 불가")
+
+    lines = [
+        f"🚨 <b>ALERT #{number} · {esc(ticker)}</b>",
+        f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
+        "",
+        f"🏢 {esc(company or '회사명 확인 불가')}",
+        f"📰 출처: {esc(source_text)}",
+    ]
+    lines.extend("🕒 " + line if index == 0 else "      " + line
+                 for index, line in enumerate(_published_time_lines(item)))
+    elapsed = _elapsed_text(item)
+    if elapsed:
+        lines.append(f"      {elapsed} 지났어요")
+
+    shown_matches = strong_matches(matches)[:3]
+    if shown_matches:
+        lines += ["", "🔥 <b>강한 촉매</b>"]
+        for match in shown_matches:
+            lines.append(f"• <b>{esc(match['label'])}</b>")
+            explanation = CATALYST_EXPLANATIONS.get(match["label"])
+            if explanation:
+                lines.append(f"  이유: {esc(explanation)}")
+        extra = len(strong_matches(matches)) - len(shown_matches)
+        if extra > 0:
+            lines.append(f"• 그 외 강한 촉매 {extra}개")
+
+    volume = market.get("volume")
+    ratio = market.get("ratio")
+    lines += ["", "📊 <b>거래량·판단 재료</b>"]
+    if volume is not None or ratio is not None:
+        volume_text = _fmt_num(volume) if volume is not None else "확인 불가"
+        ratio_text = f"IEX 평균 대비 {ratio:.2f}배" if ratio is not None else "IEX 평균 대비 확인 불가"
+        lines.append(f"• 거래량 {volume_text} · {ratio_text}")
+    else:
+        lines.append("• 거래량 확인 불가")
+    if market.get("sip_avg_volume"):
+        lines.append(f"• 전체시장 평균거래량(15분 지연) 약 {_fmt_num(market['sip_avg_volume'])}")
+    if market.get("change_pct") is not None:
+        sign = "+" if market["change_pct"] >= 0 else ""
+        lines.append(f"• 전일 대비 {sign}{market['change_pct']:.1f}%")
+    outstanding = _shares_outstanding(full_text) if full_text else None
+    short = market.get("short") or {}
+    if not outstanding:
+        outstanding = short.get("shares_outstanding")
+    if outstanding:
+        lines.append(f"• 발행주식수 약 {_fmt_shares(outstanding)}")
+        if price:
+            lines.append(f"• 시가총액 약 {_fmt_money(float(price) * float(outstanding))}")
+    if short.get("float_shares"):
+        lines.append(f"• 유통주식수 약 {_fmt_shares(short['float_shares'])}")
+    if short.get("short_percent") is not None or short.get("days_to_cover") is not None:
+        parts = []
+        if short.get("short_percent") is not None:
+            parts.append(f"공매도 비율 {short['short_percent']:.1f}%")
+        if short.get("days_to_cover") is not None:
+            parts.append(f"상환 소요일수 {short['days_to_cover']:.1f}일")
+        if short.get("settlement_date"):
+            parts.append(f"{short['settlement_date']} 기준")
+        lines.append("• " + " · ".join(parts) + " (FINRA 자료)")
+    for key_number in extract_key_numbers(full_text):
+        lines.append(f"• 핵심 숫자: {esc(key_number)}")
+
+    risk_lines = build_risk_lines(full_text, price) if full_text else []
+    lines += ["", "⚠️ <b>위험 요소</b>"]
+    if risk_lines:
+        lines.extend(f"• {esc(line)}" for line in risk_lines)
+    else:
+        lines.append("• 본문에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
+
+    lines += [
+        "",
+        "아래 버튼을 누르면 토스 종목 화면이나 원문으로 이동해요.",
+        "매매 전에는 원문을 꼭 확인하세요.",
+    ]
+    return "\n".join(lines)[:4096]
+
+
+
+# ============================================================
+# 거래정지·재개 (Nasdaq Trader RSS)
+# ============================================================
+HALT_REASONS = {
+    "T1": "뉴스 발표 대기",
+    "T2": "뉴스 발표됨",
+    "T12": "거래소 추가정보 요청",
+    "LUDP": "변동성으로 인한 일시 정지",
+    "M": "변동성으로 인한 일시 정지",
+}
+
+
+def _parse_et_datetime(date_text, time_text=""):
+    text = f"{date_text or ''} {time_text or ''}".strip()
+    if not text:
+        return None
+    for fmt in (
+        "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M", "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M", "%m/%d/%Y", "%Y-%m-%d",
+    ):
+        try:
+            return datetime.strptime(text, fmt).replace(tzinfo=ZoneInfo("America/New_York"))
+        except ValueError:
+            continue
+    parsed = parse_datetime(text)
+    return parsed
+
+
+def parse_trade_halts(raw):
+    """RSS 형식이 조금 달라도 죽지 않게 방어적으로 읽는다."""
+    events = []
+    try:
+        root = ET.fromstring(raw.encode("utf-8"))
+    except Exception as e:
+        log("수집 실패", "거래정지 RSS 파싱", repr(e))
+        return events
+    for node in root.iter():
+        if not (node.tag.endswith("item") or node.tag.endswith("entry")):
+            continue
+        fields = {}
+        texts = []
+        for child in node.iter():
+            tag = child.tag.split("}")[-1].lower().replace("_", "").replace("-", "")
+            value = "".join(child.itertext()).strip() if child is not node else ""
+            if value:
+                texts.append(value)
+                if tag not in fields:
+                    fields[tag] = value
+        joined = " | ".join(texts)
+        symbol = (
+            fields.get("symbol") or fields.get("issuesymbol") or fields.get("ticker")
+            or fields.get("securitysymbol") or ""
+        ).strip().upper()
+        if not re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,9}", symbol or ""):
+            match = re.search(r"\b(?:symbol|ticker)\s*[:\-]?\s*([A-Z][A-Z0-9.\-]{0,9})\b", joined)
+            symbol = match.group(1).upper() if match else ""
+        reason = (
+            fields.get("reasoncode") or fields.get("haltreasoncode")
+            or fields.get("reason") or fields.get("haltreason") or ""
+        ).strip().upper()
+        reason_match = re.search(r"\b(T1|T2|T12|LUDP|M)\b", reason) or re.search(
+            r"\b(?:reason(?: code)?)\s*[:\-]?\s*(T1|T2|T12|LUDP|M)\b", joined, re.I
+        )
+        reason = reason_match.group(1).upper() if reason_match else reason
+        if not symbol or reason not in HALT_REASONS:
+            continue
+        halt_dt = _parse_et_datetime(
+            fields.get("haltdate") or fields.get("date") or "",
+            fields.get("halttime") or fields.get("time") or "",
+        )
+        resume_dt = _parse_et_datetime(
+            fields.get("resumptiondate") or fields.get("resumedate") or "",
+            fields.get("resumptiontradetime") or fields.get("resumptiontime")
+            or fields.get("resumetime") or fields.get("resumptionquotetime") or "",
+        )
+        if not halt_dt:
+            published = parse_datetime(fields.get("pubdate") or fields.get("published") or "")
+            halt_dt = published
+        if not halt_dt:
+            continue
+        events.append({
+            "symbol": symbol,
+            "reason": reason,
+            "halt_dt": halt_dt,
+            "resume_dt": resume_dt,
+            "name": fields.get("issuename") or fields.get("name") or fields.get("company") or "",
+            "link": fields.get("link") or "https://www.nasdaqtrader.com/trader.aspx?id=tradehalts",
+        })
+    return events
+
+
+def format_halt_alert(number, event, company, market, exchange, resumed=False):
+    esc = lambda s: html.escape(str(s or ""))
+    price = market.get("price")
+    price_text = _fmt_price(price) if price is not None else "가격 확인 불가"
+    moment = event["resume_dt"] if resumed and event.get("resume_dt") else event["halt_dt"]
+    kst = moment.astimezone(ZoneInfo("Asia/Seoul"))
+    eastern = moment.astimezone(ZoneInfo("America/New_York"))
+    title = "거래 재개" if resumed else "거래정지"
+    lines = [
+        f"🚨 <b>ALERT #{number} · {esc(event['symbol'])} · {title}</b>",
+        f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
+        "",
+        f"🏢 {esc(company or event.get('name') or '회사명 확인 불가')}",
+        f"🕒 {'재개' if resumed else '정지'} 시각: {kst:%Y-%m-%d %H:%M} 한국시간",
+        f"      미국 동부시간: {eastern:%Y-%m-%d %H:%M}",
+        "",
+        "🔥 <b>강한 촉매</b>",
+        f"• <b>{title}</b>",
+        f"  이유: {esc(HALT_REASONS.get(event['reason'], '거래소 조치'))} 사유로 {'거래가 재개됐어요.' if resumed else '거래가 멈췄어요.'}",
+    ]
+    if market.get("change_pct") is not None:
+        sign = "+" if market["change_pct"] >= 0 else ""
+        lines += ["", "📊 <b>판단 재료</b>", f"• 전일 대비 {sign}{market['change_pct']:.1f}%"]
+    lines += ["", "아래 버튼을 누르면 토스 종목 화면으로 이동해요.", "매매 전에는 원문을 꼭 확인하세요."]
+    return "\n".join(lines)[:4096]
+
+
+# ============================================================
+# 예정 촉매 (pdufa.bio 무료 API)
+# ============================================================
+SCHEDULED_TYPE_KO = {
+    "pdufa": "FDA 결정 예정",
+    "fda": "FDA 일정",
+    "readout": "임상 결과 발표 예정",
+    "clinical": "임상 일정",
+    "adcomm": "FDA 자문위원회",
+    "advisory": "FDA 자문위원회",
+    "conference": "학회 발표",
+}
+
+
+def filter_scheduled_events(data, by_ticker, today=None, days=7):
+    rows = data.get("data") if isinstance(data, dict) else data
+    if not isinstance(rows, list):
+        return []
+    today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    end = today + timedelta(days=days)
+    events = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        if str(row.get("date_precision") or "").lower() != "day":
+            continue
+        ticker = str(row.get("ticker") or "").strip().upper()
+        if not ticker or ticker not in by_ticker:
+            continue
+        exchange = by_ticker[ticker].get("exchange", "")
+        if exchange.lower() not in ALLOWED_EXCHANGES:
+            continue
+        try:
+            event_date = datetime.strptime(str(row.get("date") or "")[:10], "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if not (today <= event_date <= end):
+            continue
+        events.append({
+            "ticker": ticker,
+            "company": row.get("company") or by_ticker[ticker].get("name", ""),
+            "date": event_date,
+            "name": row.get("name") or "",
+            "type": str(row.get("type") or "").lower(),
+            "url": row.get("url") or "https://www.pdufa.bio",
+            "exchange": exchange,
+        })
+    events.sort(key=lambda event: (event["date"], event["ticker"]))
+    return events
+
+
+def fetch_scheduled_events(by_ticker):
+    today = datetime.now(ZoneInfo("Asia/Seoul")).date()
+    query = urllib.parse.urlencode({
+        "from": today.isoformat(),
+        "to": (today + timedelta(days=7)).isoformat(),
+        "limit": 200,
+    })
+    raw = fetch_text(
+        f"{PDUFA_EVENTS_API}?{query}",
+        headers={"Accept": "application/json"}, timeout=20, retries=2,
+    )
+    return filter_scheduled_events(json.loads(raw), by_ticker, today=today)
+
+
+def format_scheduled_summary(number, events):
+    esc = lambda s: html.escape(str(s or ""))
+    lines = [
+        f"🚨 <b>ALERT #{number} · 예정 촉매 아침 요약</b>",
+        "앞으로 7일 안에 예정된 FDA·임상 일정이에요.",
+        "",
+    ]
+    for event in events:
+        type_ko = next(
+            (label for key, label in SCHEDULED_TYPE_KO.items() if key in event["type"]),
+            "예정 일정",
+        )
+        price_text = _fmt_price(event["price"]) if event.get("price") is not None else "가격 확인 불가"
+        toss = toss_stock_url(event["ticker"])
+        lines.append(
+            f"• {event['date']:%m/%d} · <a href=\"{html.escape(toss, quote=True)}\">"
+            f"<b>{esc(event['ticker'])}</b></a> · {esc(price_text)} · {esc(type_ko)}"
+        )
+        detail = " · ".join(part for part in [event.get("company"), event.get("name")] if part)
+        if detail:
+            lines.append(f"  {esc(detail[:140])}")
+    lines += [
+        "",
+        "종목을 누르면 토스 종목 화면으로 이동해요.",
+        "일정 출처: <a href=\"https://www.pdufa.bio\">pdufa.bio</a>",
+        "일정은 바뀔 수 있으니 매매 전 원문을 확인하세요.",
+    ]
+    return "\n".join(lines)[:4096]
+
+
+# ============================================================
+# 내부자 매수(Form 4)와 신규 대주주(SC 13D)
+# ============================================================
+def _xml_text(root, path):
+    node = root.find(path)
+    return node.text.strip() if node is not None and node.text else ""
+
+
+def parse_form4_xml(raw):
+    """공개시장 매수(transactionCode=P)만 합산한다."""
+    try:
+        root = ET.fromstring(raw.encode("utf-8"))
+    except Exception as e:
+        log("수집 실패", "Form 4 XML 파싱", repr(e))
+        return None
+    ticker = _xml_text(root, ".//issuerTradingSymbol").upper()
+    company = _xml_text(root, ".//issuerName")
+    owner = _xml_text(root, ".//rptOwnerName")
+    title = _xml_text(root, ".//officerTitle")
+    if not title:
+        if _xml_text(root, ".//isDirector").lower() in ("1", "true"):
+            title = "이사"
+        elif _xml_text(root, ".//isOfficer").lower() in ("1", "true"):
+            title = "임원"
+        elif _xml_text(root, ".//isTenPercentOwner").lower() in ("1", "true"):
+            title = "10% 이상 주주"
+        else:
+            title = "내부자"
+    shares = total = 0.0
+    weighted_price = 0.0
+    trade_date = ""
+    for transaction in root.findall(".//nonDerivativeTransaction"):
+        code = _xml_text(transaction, ".//transactionCode").upper()
+        acquired = _xml_text(transaction, ".//transactionAcquiredDisposedCode/value").upper()
+        if code != "P" or acquired not in ("A", ""):
+            continue
+        try:
+            amount = float(_xml_text(transaction, ".//transactionShares/value").replace(",", ""))
+            price = float(_xml_text(transaction, ".//transactionPricePerShare/value").replace(",", ""))
+        except ValueError:
+            continue
+        shares += amount
+        total += amount * price
+        weighted_price += amount * price
+        trade_date = _xml_text(transaction, ".//transactionDate/value") or trade_date
+    if not ticker or shares <= 0 or total < INSIDER_MIN_BUY_USD:
+        return None
+    return {
+        "ticker": ticker, "company": company, "owner": owner, "title": title,
+        "shares": shares, "price": weighted_price / shares if shares else None,
+        "total": total, "trade_date": trade_date,
+    }
+
+
+def fetch_form4(item):
+    base = sec_filing_base(item.get("link", ""), item.get("description", ""))
+    if not base:
+        return None
+    index = json.loads(fetch_text(base + "index.json", headers={"Accept": "application/json"}, timeout=30))
+    docs = index.get("directory", {}).get("item", [])
+    for doc in docs:
+        name = doc.get("name", "")
+        if name.lower().endswith(".xml") and "index" not in name.lower():
+            time.sleep(0.12)
+            return parse_form4_xml(fetch_text(base + urllib.parse.quote(name), timeout=30))
+    return None
+
+
+def parse_13d_percent(text):
+    patterns = (
+        r"percent of class[^0-9]{0,40}([\d.]+)\s*%",
+        r"beneficially owns?[^%]{0,120}?([\d.]+)\s*%",
+        r"aggregate amount beneficially owned[^%]{0,160}?([\d.]+)\s*%",
+        r"([\d.]+)\s*%\s+of the (?:outstanding|common stock|shares)",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text or "", re.I | re.S)
+        if match:
+            try:
+                value = float(match.group(1))
+            except ValueError:
+                continue
+            if 0 < value <= 100:
+                return value
+    return None
+
+
+def format_insider_alert(number, buy, item, market, exchange):
     esc = lambda s: html.escape(str(s or ""))
     price = market.get("price")
     price_text = _fmt_price(price) if price is not None else "가격 확인 불가"
     lines = [
-        f"🚨 <b>ALERT #{number} · {esc(ticker)} · {esc(exchange or '거래소 확인 불가')} · {esc(price_text)}</b>",
+        f"🚨 <b>ALERT #{number} · {esc(buy['ticker'])}</b>",
+        f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
+        "",
+        f"🏢 {esc(buy.get('company') or '회사명 확인 불가')}",
+        "📰 출처: SEC Form 4 공시",
     ]
-    meta = [company or "회사명 확인 불가", item.get("source", "")]
-    published_dt = item.get("published_dt")
-    if published_dt:
-        kst = timezone(timedelta(hours=9))
-        meta.append(published_dt.astimezone(kst).strftime("%m/%d %H:%M KST"))
-    elif item.get("published"):
-        meta.append(str(item["published"])[:40])
-    lines.append(esc(" · ".join(str(part) for part in meta if part)))
+    lines.extend("🕒 " + line if index == 0 else "      " + line
+                 for index, line in enumerate(_published_time_lines(item)))
+    lines += [
+        "",
+        "🔥 <b>강한 촉매</b>",
+        "• <b>내부자 공개시장 매수</b>",
+        f"  {esc(buy['title'])} {esc(buy['owner'])} 님이 {_fmt_shares(buy['shares'])}를 "
+        f"주당 {_fmt_price(buy['price'])}에 샀어요.",
+        f"  총 매수금액은 약 {_fmt_money(buy['total'])}예요.",
+    ]
+    if buy.get("trade_date"):
+        lines.append(f"  거래일: {esc(buy['trade_date'])}")
+    if market.get("change_pct") is not None:
+        sign = "+" if market["change_pct"] >= 0 else ""
+        lines += ["", "📊 <b>판단 재료</b>", f"• 전일 대비 {sign}{market['change_pct']:.1f}%"]
+    lines += ["", "아래 버튼을 누르면 토스 종목 화면이나 원문으로 이동해요.", "매매 전에는 원문을 꼭 확인하세요."]
+    return "\n".join(lines)[:4096]
 
-    title = re.sub(r"\s+", " ", item.get("title", "")).strip()
-    if title and not re.match(r"(?:8-K|6-K)\s*-", title, re.I):
-        lines.append(f"<b>{esc(title[:180])}</b>")
 
-    shown_matches = strong_matches(matches)[:3]
-    if shown_matches:
-        labels = ", ".join(match["label"] for match in shown_matches)
-        extra = len(strong_matches(matches)) - len(shown_matches)
-        if extra > 0:
-            labels += f" 외 {extra}개"
-        lines.append(f"🔥 <b>강한 촉매:</b> {esc(labels)}")
-        for match in shown_matches:
-            if match.get("evidence"):
-                lines.append(f"근거: “{esc(match['evidence'][:220])}”")
-
-    volume = market.get("volume")
-    ratio = market.get("ratio")
-    if volume is not None or ratio is not None:
-        volume_text = _fmt_num(volume) if volume is not None else "확인 불가"
-        ratio_text = f"평균 대비 {ratio:.2f}배" if ratio is not None else "평균 대비 확인 불가"
-        lines.append(f"거래량: {volume_text} · {ratio_text} (Alpaca IEX)")
-    elif market.get("note"):
-        lines.append(f"거래량: 확인 불가 ({esc(market['note'])})")
-
-    risk_lines = build_risk_lines(full_text, price) if full_text else []
-    if risk_lines:
-        lines.extend(esc(line) for line in risk_lines)
-    else:
-        lines.append("위험: 본문에서 워런트·전환사채·증자·ATM 조건 확인 안 됨")
-
-    if item.get("link"):
-        lines.append(
-            f'<a href="{html.escape(item["link"], quote=True)}">원문 열기</a>'
-            " · 키워드 감지 결과이므로 매매 전 원문 확인 필요"
-        )
-    else:
-        lines.append("키워드 감지 결과이므로 매매 전 원문 확인 필요")
+def format_13d_alert(number, ticker, company, percent, item, market, exchange):
+    esc = lambda s: html.escape(str(s or ""))
+    price = market.get("price")
+    price_text = _fmt_price(price) if price is not None else "가격 확인 불가"
+    lines = [
+        f"🚨 <b>ALERT #{number} · {esc(ticker)}</b>",
+        f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
+        "",
+        f"🏢 {esc(company or '회사명 확인 불가')}",
+        "📰 출처: SEC SC 13D 공시",
+    ]
+    lines.extend("🕒 " + line if index == 0 else "      " + line
+                 for index, line in enumerate(_published_time_lines(item)))
+    percent_text = f"지분율 약 {percent:.1f}%로 " if percent is not None else ""
+    lines += [
+        "",
+        "🔥 <b>강한 촉매</b>",
+        "• <b>신규 대주주 지분 공시</b>",
+        f"  {percent_text}새 대주주가 등장했어요.",
+    ]
+    if market.get("change_pct") is not None:
+        sign = "+" if market["change_pct"] >= 0 else ""
+        lines += ["", "📊 <b>판단 재료</b>", f"• 전일 대비 {sign}{market['change_pct']:.1f}%"]
+    lines += ["", "아래 버튼을 누르면 토스 종목 화면이나 원문으로 이동해요.", "매매 전에는 원문을 꼭 확인하세요."]
     return "\n".join(lines)[:4096]
 
 
 # ============================================================
 # 메인
 # ============================================================
-def run(dry_run=False):
+def run_once(dry_run=False):
     seen = load_json(SEEN_FILE, {})
     if not isinstance(seen, dict):
         seen = {}
@@ -1353,10 +2052,14 @@ def run(dry_run=False):
     sent = alerts.get("sent", {})
     if not isinstance(sent, dict):
         sent = {}
+    halt_state = alerts.get("halts", {})
+    if not isinstance(halt_state, dict):
+        halt_state = {}
 
     def persist():
         alerts["counter"] = counter
         alerts["sent"] = sent
+        alerts["halts"] = halt_state
         save_json(SEEN_FILE, seen)
         save_json(WATCHLIST_FILE, watchlist)
         save_json(ALERTS_FILE, alerts)
@@ -1366,23 +2069,81 @@ def run(dry_run=False):
         log("수집 실패", "SEC 티커 목록을 불러오지 못해 이번 실행을 중단합니다.")
         return 1
 
-    feeds = [(PR_NEWSWIRE_RSS, "PR Newswire"), (SEC_8K_ATOM, "SEC 공시 (8-K)"), (SEC_6K_ATOM, "SEC 공시 (6-K)")]
     cutoff = None
     if LOOKBACK_HOURS > 0:
         cutoff = datetime.now(timezone.utc) - timedelta(hours=LOOKBACK_HOURS)
-
     total = sent_count = 0
     stop = False
-    for feed_url, source in feeds:
+
+    def dispatch(ticker, build_message, buttons, dedupe_key, title=""):
+        """번호를 붙여 발송한다. 실패하면 번호·기록을 확정하지 않는다."""
+        nonlocal counter, sent_count, stop
+        if dedupe_key in sent:
+            return True
+        if sent_count >= MAX_ALERTS_PER_RUN:
+            log("알림 상한 도달", f"이번 실행 {MAX_ALERTS_PER_RUN}건, 나머지는 다음 실행에서 발송")
+            stop = True
+            return False
+        number = counter + 1
+        message = build_message(number)
+        if dry_run:
+            log("DRY-RUN 알림 예정", f"#{number}", ticker, title[:120])
+            print(message)
+            print("-" * 60, flush=True)
+            counter = number
+            sent[dedupe_key] = "dry-run"
+            sent_count += 1
+            return True
+        try:
+            send_telegram(message, buttons)
+        except Exception as e:
+            log("텔레그램 전송 실패", ticker, title[:120], repr(e))
+            return False
+        counter = number
+        sent[dedupe_key] = datetime.now(timezone.utc).isoformat()
+        sent_count += 1
+        persist()
+        log("알림 발송", f"#{counter}", ticker, title[:120])
+        time.sleep(0.4)
+        return True
+
+    def buttons_for(ticker, link=""):
+        buttons = [{"text": "📱 토스에서 종목 보기", "url": toss_stock_url(ticker)}]
+        if link:
+            buttons.append({"text": "📰 원문 보기", "url": link})
+        return buttons
+
+    def allowed_market(ticker, title=""):
+        """거래소·증권종류·가격 필터를 통과하면 (market, exchange, company)를 준다."""
+        info = by_ticker.get(ticker, {})
+        exchange = info.get("exchange", "")
+        if exchange.lower() not in ALLOWED_EXCHANGES:
+            log("거래소 제외", ticker, exchange or "거래소 확인 불가", title[:100])
+            return None
+        if re.search(r"\b(warrants?|units?|rights?|preferred|depositary|notes?|debentures?)\b",
+                     info.get("name", ""), re.I):
+            log("증권종류 제외", ticker, info.get("name", "")[:80])
+            return None
+        market = get_alpaca_info(ticker)
+        if not is_price_allowed(market.get("price")):
+            log("가격 범위 제외", ticker, market["price"],
+                f"${MIN_PRICE:.2f} 이상 ${MAX_PRICE:.2f} 미만 아님", title[:100])
+            return None
+        return market, exchange, info.get("name", "")
+
+    # ---- 보도자료 + SEC 8-K/6-K 강한 촉매 ----
+    sent_headlines = {
+        key.split("|", 1)[1] for key in sent if key.startswith("headline|")
+    }
+    for feed_url, source, limit in PRESS_RELEASE_FEEDS + SEC_CATALYST_FEEDS:
         if stop:
             break
         try:
-            items = fetch_feed_items(feed_url, source)
+            items = fetch_feed_items(feed_url, source, limit=limit)
             log("수집 완료", source, len(items), "건")
         except Exception as e:
             log("수집 실패", source, feed_url, repr(e))
             continue
-
         for item in items:
             if stop:
                 break
@@ -1390,11 +2151,14 @@ def run(dry_run=False):
             item_id = str(item.get("id") or item.get("link") or item.get("title"))
             if not item_id or item_id in seen:
                 continue
+            hkey = headline_key(item.get("title", ""))
+            if hkey and hkey in sent_headlines:
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                continue
             published_dt = item.get("published_dt")
             if cutoff and published_dt and published_dt < cutoff:
                 seen[item_id] = datetime.now(timezone.utc).isoformat()
                 continue
-
             full_text = enrich_item(item, by_ticker, by_cik)
             all_matches = detect_catalysts(catalyst_text(item, full_text))
             matches = strong_matches(all_matches) if STRONG_ONLY else all_matches
@@ -1408,77 +2172,264 @@ def run(dry_run=False):
                 log("티커 확인 불가", source, item["title"][:120])
                 seen[item_id] = datetime.now(timezone.utc).isoformat()
                 continue
-
-            risks = {}
             item_fully_processed = True
             for ticker in tickers:
                 info = by_ticker.get(ticker, {})
                 exchange = info.get("exchange", "") or infer_exchange_from_text(ticker, full_text)
-                # OTC·비상장 종목은 제외한다.
                 if exchange.lower() not in ALLOWED_EXCHANGES:
                     log("거래소 제외", ticker, exchange or "거래소 확인 불가", item["title"][:100])
                     continue
-                # 워런트·유닛·신주인수권 자체는 보통주가 아니므로 제외한다.
-                if re.search(r"\b(warrants?|units?|rights?|preferred|depositary|notes?|debentures?)\b", info.get("name", ""), re.I):
+                if re.search(r"\b(warrants?|units?|rights?|preferred|depositary|notes?|debentures?)\b",
+                             info.get("name", ""), re.I):
                     log("증권종류 제외", ticker, info.get("name", "")[:80])
                     continue
                 dedupe_key = f"{item_id}|{ticker}"
-                if dedupe_key in sent:
+                headline_dedupe = f"headline|{hkey}|{ticker}" if hkey else ""
+                if dedupe_key in sent or (headline_dedupe and headline_dedupe in sent):
                     continue
-                if sent_count >= MAX_ALERTS_PER_RUN:
-                    log("알림 상한 도달", f"이번 실행 {MAX_ALERTS_PER_RUN}건, 나머지는 다음 실행에서 발송")
-                    item_fully_processed = False
-                    stop = True
-                    break
-                company = item.get("company") or by_ticker.get(ticker, {}).get("name", "")
+                company = item.get("company") or info.get("name", "")
                 market = get_alpaca_info(ticker)
                 if not is_price_allowed(market.get("price")):
                     log("가격 범위 제외", ticker, market["price"],
                         f"${MIN_PRICE:.2f} 이상 ${MAX_PRICE:.2f} 미만 아님", item["title"][:100])
                     continue
-                number = counter + 1
-                message = format_alert(
-                    number, ticker, company, item, matches, risks, market, exchange, full_text
+                market["short"] = get_short_interest(ticker)
+                ok = dispatch(
+                    ticker,
+                    lambda number, t=ticker, c=company, m=market, ex=exchange:
+                        format_alert(number, t, c, item, matches, {}, m, ex, full_text),
+                    buttons_for(ticker, item.get("link", "")),
+                    dedupe_key, item["title"],
                 )
-                if dry_run:
-                    log("DRY-RUN 알림 예정", f"#{number}", ticker, item["title"][:120])
-                    print(message)
-                    print("-" * 60, flush=True)
-                    counter = number
-                    sent[dedupe_key] = "dry-run"
-                    sent_count += 1
-                    continue
-                try:
-                    send_telegram(message)
-                except Exception as e:
-                    # 전송 실패 시 번호·seen·sent를 확정하지 않아 다음 실행에서 재시도한다.
-                    log("텔레그램 전송 실패", ticker, item["title"][:120], repr(e))
+                if not ok:
                     item_fully_processed = False
+                    if stop:
+                        break
                     continue
-                counter = number
-                sent[dedupe_key] = datetime.now(timezone.utc).isoformat()
-                sent_count += 1
+                if headline_dedupe:
+                    sent[headline_dedupe] = sent.get(dedupe_key, "")
+                    sent_headlines.add(hkey)
                 watchlist[ticker] = {
-                    "company": company,
-                    "exchange": exchange,
+                    "company": company, "exchange": exchange,
                     "added_at": datetime.now(timezone.utc).isoformat(),
-                    "source": source,
-                    "title": item["title"],
-                    "link": item["link"],
+                    "source": source, "title": item["title"], "link": item["link"],
                     "catalysts": [m["label"] for m in matches],
                 }
-                persist()  # 발송 직후 저장해 재실행 중복을 줄인다.
-                log("알림 발송", f"#{counter}", ticker, item["title"][:120])
-                time.sleep(0.4)
-
+                if not dry_run:
+                    persist()
             if item_fully_processed and not dry_run:
                 seen[item_id] = datetime.now(timezone.utc).isoformat()
                 persist()
+
+    # ---- 내부자 공개시장 매수(Form 4) ----
+    if not stop:
+        try:
+            form4_items = fetch_feed_items(SEC_FORM4_ATOM, "SEC 공시 (Form 4)", limit=100)
+            log("수집 완료", "SEC Form 4", len(form4_items), "건")
+        except Exception as e:
+            log("수집 실패", "SEC Form 4", repr(e))
+            form4_items = []
+        for item in form4_items:
+            if stop:
+                break
+            total += 1
+            item_id = "form4|" + str(item.get("id") or item.get("link") or item.get("title"))
+            if item_id in seen:
+                continue
+            if cutoff and item.get("published_dt") and item["published_dt"] < cutoff:
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                continue
+            try:
+                buy = fetch_form4(item)
+            except Exception as e:
+                log("수집 실패", "Form 4 본문", item.get("link", ""), repr(e))
+                continue
+            if not buy:
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                continue
+            ticker = buy["ticker"]
+            if ticker not in by_ticker:
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                continue
+            checked = allowed_market(ticker, item["title"])
+            if not checked:
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                continue
+            market, exchange, _ = checked
+            ok = dispatch(
+                ticker,
+                lambda number, b=buy, m=market, ex=exchange:
+                    format_insider_alert(number, b, item, m, ex),
+                buttons_for(ticker, item.get("link", "")),
+                f"{item_id}|{ticker}", item["title"],
+            )
+            if ok and not dry_run:
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                persist()
+
+    # ---- 신규 대주주(SC 13D, 수정본 제외) ----
+    if not stop:
+        try:
+            d13_items = fetch_feed_items(SEC_13D_ATOM, "SEC 공시 (SC 13D)", limit=100)
+            log("수집 완료", "SEC SC 13D", len(d13_items), "건")
+        except Exception as e:
+            log("수집 실패", "SEC SC 13D", repr(e))
+            d13_items = []
+        for item in d13_items:
+            if stop:
+                break
+            total += 1
+            item_id = "13d|" + str(item.get("id") or item.get("link") or item.get("title"))
+            if item_id in seen:
+                continue
+            if item.get("form") == "SC 13D/A" or re.search(r"SC 13D/A", item.get("title", ""), re.I):
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                continue
+            if cutoff and item.get("published_dt") and item["published_dt"] < cutoff:
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                continue
+            tickers = find_tickers(item["title"] + "\n" + item["description"],
+                                   by_ticker, by_cik, item.get("cik", ""))
+            if not tickers:
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                continue
+            ticker = tickers[0]
+            checked = allowed_market(ticker, item["title"])
+            if not checked:
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                continue
+            market, exchange, company = checked
+            try:
+                body = fetch_sec_filing_body(item)
+            except Exception as e:
+                log("수집 실패", "SC 13D 본문", item.get("link", ""), repr(e))
+                body = ""
+            percent = parse_13d_percent(body)
+            company = item.get("company") or company
+            ok = dispatch(
+                ticker,
+                lambda number, t=ticker, c=company, pc=percent, m=market, ex=exchange:
+                    format_13d_alert(number, t, c, pc, item, m, ex),
+                buttons_for(ticker, item.get("link", "")),
+                f"{item_id}|{ticker}", item["title"],
+            )
+            if ok and not dry_run:
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                persist()
+
+    # ---- 거래정지·재개 ----
+    if not stop:
+        try:
+            halt_events = parse_trade_halts(fetch_text(NASDAQ_HALTS_RSS, timeout=20, retries=2))
+            log("수집 완료", "거래정지·재개", len(halt_events), "건")
+        except Exception as e:
+            log("수집 실패", "거래정지 RSS", repr(e))
+            halt_events = []
+        for event in halt_events:
+            if stop:
+                break
+            total += 1
+            ticker = event["symbol"]
+            if ticker not in by_ticker:
+                continue
+            key = f"{ticker}|{event['reason']}|{event['halt_dt'].isoformat()}"
+            state = halt_state.setdefault(key, {})
+            halt_old = bool(cutoff and event["halt_dt"] < cutoff)
+            resume_old = bool(event.get("resume_dt") and cutoff and event["resume_dt"] < cutoff)
+            if halt_old and not state.get("halt_sent"):
+                state["halt_sent"] = "skipped-old"
+            if resume_old and not state.get("resume_sent"):
+                state["resume_sent"] = "skipped-old"
+            need_halt = not state.get("halt_sent")
+            need_resume = bool(event.get("resume_dt")) and not state.get("resume_sent")
+            if not need_halt and not need_resume:
+                continue
+            checked = allowed_market(ticker, f"거래정지 {ticker}")
+            if not checked:
+                state["halt_sent"] = state.get("halt_sent") or "skipped-filter"
+                if event.get("resume_dt"):
+                    state["resume_sent"] = state.get("resume_sent") or "skipped-filter"
+                if not dry_run:
+                    persist()
+                continue
+            market, exchange, company = checked
+            if need_halt:
+                ok = dispatch(
+                    ticker,
+                    lambda number, ev=event, c=company, m=market, ex=exchange:
+                        format_halt_alert(number, ev, c, m, ex, resumed=False),
+                    buttons_for(ticker, event.get("link", "")),
+                    f"halt|{key}", f"거래정지 {ticker}",
+                )
+                if ok:
+                    state["halt_sent"] = datetime.now(timezone.utc).isoformat()
+                    if not dry_run:
+                        persist()
+            if need_resume and not stop:
+                ok = dispatch(
+                    ticker,
+                    lambda number, ev=event, c=company, m=market, ex=exchange:
+                        format_halt_alert(number, ev, c, m, ex, resumed=True),
+                    buttons_for(ticker, event.get("link", "")),
+                    f"resume|{key}", f"거래 재개 {ticker}",
+                )
+                if ok:
+                    state["resume_sent"] = datetime.now(timezone.utc).isoformat()
+                    if not dry_run:
+                        persist()
+
+    # ---- 예정 촉매 아침 요약(한국시간 8시 이후 하루 1회) ----
+    if not stop:
+        now_kst = datetime.now(ZoneInfo("Asia/Seoul"))
+        today_key = now_kst.strftime("%Y-%m-%d")
+        if now_kst.hour >= 8 and alerts.get("scheduled_summary_date") != today_key:
+            try:
+                events = fetch_scheduled_events(by_ticker)
+                chosen = []
+                for event in events[:SCHEDULED_PRICE_LOOKUP_LIMIT]:
+                    market = get_alpaca_info(event["ticker"])
+                    if not is_price_allowed(market.get("price")):
+                        continue
+                    event["price"] = market.get("price")
+                    chosen.append(event)
+                    if len(chosen) >= 20:
+                        break
+                if chosen:
+                    ok = dispatch(
+                        "예정 촉매",
+                        lambda number, ev=chosen: format_scheduled_summary(number, ev),
+                        [{"text": "📰 일정 출처 pdufa.bio", "url": "https://www.pdufa.bio"}],
+                        f"scheduled|{today_key}", "예정 촉매 아침 요약",
+                    )
+                    if ok and not dry_run:
+                        alerts["scheduled_summary_date"] = today_key
+                        persist()
+                elif not dry_run:
+                    alerts["scheduled_summary_date"] = today_key
+                    persist()
+                    log("예정 촉매", "앞으로 7일 내 조건에 맞는 일정 없음")
+            except Exception as e:
+                log("수집 실패", "예정 촉매 일정", repr(e))
 
     if not dry_run:
         persist()
     log("실행 완료", f"확인 {total}건", f"알림 {sent_count}건", f"누적 번호 #{counter}")
     return 0
+
+
+def run(dry_run=False, watch=False):
+    if not watch:
+        return run_once(dry_run=dry_run)
+    deadline = time.monotonic() + max(WATCH_SECONDS, 0)
+    result = 0
+    while True:
+        result = run_once(dry_run=dry_run)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(max(WATCH_INTERVAL_SECONDS, 5), remaining))
+    return result
+
 
 
 def self_test():
@@ -1521,7 +2472,19 @@ def self_test():
     assert "전환가 $1.10" in joined and "4,545,455주" in joined
     assert "발행주식 20,000,000주 대비" in joined
 
-    # 가격 필터: $5 exactly도 제외한다.
+    # PLBY 사례: non-exclusive, 법률 정의, 동사 warrants, no default는 오탐이면 안 된다.
+    plby_text = (
+        '"Miami JV IP Transactions" means the non-exclusive license of the Licensed IP '
+        '(as defined in the Miami JV License Agreement). '
+        'Each of the Credit Parties hereby represents and warrants that: '
+        '"Series B Stock" means the shares of Series B Convertible Preferred Stock '
+        '(as defined in the Series B Exchange Agreement). '
+        'No Default or Event of Default has occurred and is continuing.'
+    )
+    assert not strong_matches(detect_catalysts(plby_text))
+    assert build_risk_lines(plby_text, current_price=0.6921) == []
+
+    # 가격 필터: $5.00도 제외한다.
     assert is_price_allowed(0.10)
     assert is_price_allowed(4.9999)
     assert not is_price_allowed(5.00)
@@ -1533,7 +2496,7 @@ def self_test():
         "title": "ABCD Announces Positive Phase 2 Results",
         "source": "SEC 공시 (8-K)",
         "published": "",
-        "published_dt": None,
+        "published_dt": datetime(2026, 12, 18, 17, 19, tzinfo=ZoneInfo("America/New_York")),
         "link": "https://www.sec.gov/example",
     }
     message = format_alert(
@@ -1542,10 +2505,91 @@ def self_test():
          "ratio": 3.0, "note": ""},
         "Nasdaq", text,
     )
-    assert "ALERT #91 · ABCD · Nasdaq · $1.00" in message
+    assert "ALERT #91 · ABCD" in message
+    assert "발표 시각: 2026-12-19 07:19 한국시간" in message
+    assert "미국 동부시간: 2026-12-18 17:19" in message
     assert "강한 촉매" in message and "워런트" in message
-    assert "본문에서 확인되지 않음" not in message
-    assert len(message.splitlines()) <= 12
+    assert "primary endpoint" not in message  # 영어 근거 문장을 그대로 보여주지 않는다.
+    assert toss_stock_url("PLBY").endswith("/PLBY/order")
+
+    # 헤드라인 중복 키: 와이어가 달라도 같은 제목은 하나로 묶인다.
+    assert headline_key("ABCD Announces Positive Results!") == headline_key(
+        "GlobeNewswire - ABCD announces positive results"
+    )
+
+    # 거래정지 RSS 픽스처
+    halt_raw = """<?xml version="1.0"?><rss><channel>
+    <item><title>ABCD halt</title><symbol>ABCD</symbol><reasonCode>T1</reasonCode>
+    <haltDate>12/18/2026</haltDate><haltTime>15:30:00</haltTime>
+    <resumptionDate>12/18/2026</resumptionDate><resumptionTradeTime>16:00:00</resumptionTradeTime>
+    <link>https://www.nasdaqtrader.com/trader.aspx?id=tradehalts</link></item>
+    <item><title>OTCX halt</title><symbol>OTCX</symbol><reasonCode>H10</reasonCode>
+    <haltDate>12/18/2026</haltDate><haltTime>15:31:00</haltTime></item>
+    </channel></rss>"""
+    halts = parse_trade_halts(halt_raw)
+    assert len(halts) == 1 and halts[0]["symbol"] == "ABCD" and halts[0]["resume_dt"] is not None
+    halt_message = format_halt_alert(92, halts[0], "ABCD Therapeutics Inc",
+                                     {"price": 1.0, "change_pct": 12.3}, "Nasdaq")
+    assert "거래정지" in halt_message and "뉴스 발표 대기" in halt_message
+
+    # Form 4 공개시장 매수만 합산하고 옵션 부여는 제외한다.
+    form4_raw = """<ownershipDocument>
+    <issuer><issuerName>ABCD Therapeutics Inc</issuerName><issuerTradingSymbol>ABCD</issuerTradingSymbol></issuer>
+    <reportingOwner><reportingOwnerId><rptOwnerName>Jane Doe</rptOwnerName></reportingOwnerId>
+    <reportingOwnerRelationship><isOfficer>1</isOfficer><officerTitle>Chief Executive Officer</officerTitle>
+    </reportingOwnerRelationship></reportingOwner>
+    <nonDerivativeTable>
+    <nonDerivativeTransaction><transactionDate><value>2026-12-18</value></transactionDate>
+    <transactionCoding><transactionCode>P</transactionCode></transactionCoding>
+    <transactionAmounts><transactionShares><value>50000</value></transactionShares>
+    <transactionPricePerShare><value>1.20</value></transactionPricePerShare>
+    <transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode>
+    </transactionAmounts></nonDerivativeTransaction>
+    <nonDerivativeTransaction><transactionCoding><transactionCode>A</transactionCode></transactionCoding>
+    <transactionAmounts><transactionShares><value>100000</value></transactionShares>
+    <transactionPricePerShare><value>0</value></transactionPricePerShare>
+    <transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode>
+    </transactionAmounts></nonDerivativeTransaction>
+    </nonDerivativeTable></ownershipDocument>"""
+    buy = parse_form4_xml(form4_raw)
+    assert buy and buy["ticker"] == "ABCD" and buy["total"] == 60000
+    insider_message = format_insider_alert(93, buy, item, {"price": 1.0, "change_pct": 2.0}, "Nasdaq")
+    assert "내부자 공개시장 매수" in insider_message and "$60.0K" in insider_message
+
+    # 13D 지분율
+    assert parse_13d_percent("Percent of Class: 9.8%") == 9.8
+
+    # 예정 일정: 날짜 확정(day) + 허용 거래소 + 7일 이내만
+    scheduled = filter_scheduled_events({"data": [
+        {"ticker": "ABCD", "company": "ABCD Therapeutics Inc", "date": "2026-12-21",
+         "date_precision": "day", "name": "Drug X", "type": "pdufa", "url": "https://www.pdufa.bio/x"},
+        {"ticker": "ABCD", "company": "ABCD Therapeutics Inc", "date": "2026-12-22",
+         "date_precision": "month", "name": "Drug Y", "type": "readout"},
+        {"ticker": "OTCX", "company": "OTC Example Inc", "date": "2026-12-21",
+         "date_precision": "day", "name": "Drug Z", "type": "pdufa"},
+    ]}, by_ticker, today=datetime(2026, 12, 19).date())
+    assert len(scheduled) == 1 and scheduled[0]["ticker"] == "ABCD"
+    scheduled[0]["price"] = 1.0
+    summary = format_scheduled_summary(94, scheduled)
+    assert "예정 촉매 아침 요약" in summary and "pdufa.bio" in summary
+    assert "tossinvest.com/stocks/ABCD/order" in summary
+
+    # 공매도 응답 파싱
+    short = parse_short_interest_response({"latest": {
+        "short_interest": 2000000, "days_to_cover": 4.5,
+        "short_percent_shares_outstanding": 0.10,
+        "settlement_date": "2026-12-15", "float_shares": 15000000,
+    }})
+    assert short["short_percent"] == 10.0 and short["days_to_cover"] == 4.5
+    assert short["float_shares"] == 15000000
+
+    # 핵심 숫자
+    keys = extract_key_numbers(
+        "The company was awarded a $25 million government contract. "
+        "The trial enrolled 320 patients and revenue was $8 million."
+    )
+    assert any("계약·수주 규모 $25.00M" in key for key in keys)
+    assert any("320명" in key for key in keys)
     log("SELF-TEST", "통과")
     return 0
 
@@ -1553,6 +2597,7 @@ def self_test():
 def main(argv=None):
     parser = argparse.ArgumentParser(description="미국 저가주 촉매 감지 텔레그램 봇")
     parser.add_argument("--dry-run", action="store_true", help="발송하지 않고 감지 결과만 출력")
+    parser.add_argument("--watch", action="store_true", help="약 4분간 45초 간격으로 반복 수집")
     parser.add_argument("--test-telegram", action="store_true", help="텔레그램 테스트 메시지 발송")
     parser.add_argument("--self-test", action="store_true", help="네트워크 없이 내부 로직 점검")
     args = parser.parse_args(argv)
@@ -1566,7 +2611,7 @@ def main(argv=None):
     if not args.dry_run and (not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID):
         log("설정 오류", "TELEGRAM_TOKEN과 TELEGRAM_CHAT_ID를 설정하세요.")
         return 2
-    return run(dry_run=args.dry_run)
+    return run(dry_run=args.dry_run, watch=args.watch or os.environ.get("WATCH_MODE", "").lower() in ("1", "true", "yes"))
 
 
 if __name__ == "__main__":
