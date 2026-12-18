@@ -1,9 +1,9 @@
-
 name: alert
+run-name: "alert #${{ github.run_number }} - ${{ github.event_name }}"
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "2-59/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -16,6 +16,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository
@@ -27,20 +28,21 @@ jobs:
           python-version: "3.12"
 
       - name: Run bot
-        run: python bot.py
+        run: python -u bot.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          SEC_USER_AGENT: PennyStockNewsAlert contact YOUR_EMAIL@example.com
 
-      - name: Save data
+      - name: Save bot data
+        if: always()
         run: |
           git config user.name "bot"
           git config user.email "bot@users.noreply.github.com"
 
           mkdir -p /tmp/bot-data
-
           for file in seen.json watchlist.json alerts.json; do
             if [ -f "$file" ]; then
               cp "$file" "/tmp/bot-data/$file"
@@ -50,58 +52,16 @@ jobs:
           git fetch origin main
           git reset --hard origin/main
 
-          python - <<'PY'
-          import json
-          import os
-
-          files = ["seen.json", "watchlist.json", "alerts.json"]
-
-          def load_json(path, default):
-              try:
-                  with open(path, "r", encoding="utf-8") as f:
-                      return json.load(f)
-              except (FileNotFoundError, json.JSONDecodeError):
-                  return default
-
-          def merge(old, new):
-              if isinstance(old, dict) and isinstance(new, dict):
-                  result = dict(old)
-                  for key, value in new.items():
-                      if key in result:
-                          result[key] = merge(result[key], value)
-                      else:
-                          result[key] = value
-                  return result
-
-              if isinstance(old, list) and isinstance(new, list):
-                  result = list(old)
-                  for item in new:
-                      if item not in result:
-                          result.append(item)
-                  return result
-
-              return new
-
-          for name in files:
-              remote = load_json(name, {})
-              local_path = "/tmp/bot-data/" + name
-
-              if os.path.exists(local_path):
-                  local = load_json(local_path, {})
-                  result = merge(remote, local)
-              else:
-                  result = remote
-
-              with open(name, "w", encoding="utf-8") as f:
-                  json.dump(result, f, ensure_ascii=False, indent=2)
-
-          print("Data files merged successfully.")
-          PY
+          for file in seen.json watchlist.json alerts.json; do
+            if [ -f "/tmp/bot-data/$file" ]; then
+              cp "/tmp/bot-data/$file" "$file"
+            fi
+          done
 
           git add seen.json watchlist.json alerts.json
 
           if git diff --cached --quiet; then
-            echo "No changes to save"
+            echo "No bot data changes"
             exit 0
           fi
 
