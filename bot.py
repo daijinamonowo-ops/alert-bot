@@ -175,6 +175,15 @@ CATALYST_RULES = [
     ("실적/사업", "정부 보조금·지원금", r"government grant|federal grant|grant award|government funding|subsidy award", False),
     ("실적/사업", "대규모 자금 조달·투자 유치", r"secures? .{0,30}(financing|funding|investment)|closes? .{0,30}(financing|funding)", False),
 
+    # 상장폐지 전후·거래재개·재상장 (Haram 핵심 관심 구간)
+    ("상장/거래재개", "상장유지 기준 회복", r"regained compliance|regains compliance|back in compliance|returned to compliance|now in compliance with (the )?(nasdaq|nyse)[^.]{0,40}listing|compliance (was )?regained", True),
+    ("상장/거래재개", "상장폐지 결정 철회·상장 유지", r"delisting determination (was |has been )?(withdrawn|rescinded|reversed|overturned)|withdraw(s|n)? (the )?delisting (determination|decision|notice)|decision to delist[^.]{0,40}(withdrawn|rescinded|reversed)|will remain listed|remain(s|ed)? listed on (nasdaq|nyse)|continue(d|s)? (its )?listing|listing will continue|will not be delisted|not be delisted", True),
+    ("상장/거래재개", "상장폐지 유예·연장 승인", r"extension (was )?(granted|approved)[^.]{0,80}(compliance|listing|delisting)|granted an extension[^.]{0,80}(regain compliance|listing|compliance)|additional (time|period)[^.]{0,60}regain compliance|compliance period (was )?extended|extension of time to regain compliance|extended[^.]{0,40}compliance (period|deadline)", True),
+    ("상장/거래재개", "항소·심리 결과 상장 유지", r"appeal[^.]{0,80}(granted|successful|upheld)|hearing panel[^.]{0,80}(continue listing|remain listed|listing continued|continued listing)|panel (decision|determination)[^.]{0,80}(continue listing|remain listed|listing)", True),
+    ("상장/거래재개", "거래 재개", r"resumption of trading|trading[^.]{0,40}(will resume|resumes|resumed|has resumed)|resume[sd]? trading|trading halt (was )?lifted|halt (was )?lifted", True),
+    ("상장/거래재개", "재상장·상위 거래소 이전", r"re-?listing|uplist(ing|ed|s)?( to (nasdaq|nyse))?|approved for listing on (the )?(nasdaq|nyse)|listing approved[^.]{0,40}(nasdaq|nyse)|listed on (nasdaq|nyse)[^.]{0,40}(again|following (the )?delisting)", True),
+    ("상장/거래재개", "SEC 거래정지 종료", r"(sec )?trading suspension (was |has been )?(lifted|ended|terminated|expired)|suspension of trading (was )?(lifted|ended|terminated)", True),
+
     # 부정적·희석 공시도 숨기지 않고 알린다.
     ("부정/희석 공시", "공모·유상증자 발표", r"public offering|registered direct offering|underwritten offering|private placement|offering of (common stock|shares)", False),
     ("부정/희석 공시", "역분할 발표", r"reverse stock split|reverse split", False),
@@ -183,6 +192,11 @@ CATALYST_RULES = [
     ("부정/희석 공시", "임상 실패·임상 중단", r"failed to meet|did not meet|missed (its |the )?primary endpoint|clinical hold|trial discontinued|study terminated", False),
     ("부정/희석 공시", "합병·계약 해지", r"merger agreement terminated|terminates? (the )?(merger|acquisition) agreement|contract termination", False),
 ]
+
+LISTING_LABELS = {
+    "상장유지 기준 회복", "상장폐지 결정 철회·상장 유지", "상장폐지 유예·연장 승인",
+    "항소·심리 결과 상장 유지", "거래 재개", "재상장·상위 거래소 이전", "SEC 거래정지 종료",
+}
 
 NEGATIVE_LABELS = {
     "공모·유상증자 발표", "역분할 발표", "상장 유지 위험",
@@ -548,7 +562,14 @@ def detect_catalysts(text):
             ):
                 continue
             # 해지·철회·실패 문맥의 키워드는 긍정 촉매로 세지 않는다.
-            if label not in NEGATIVE_LABELS and re.search(
+            if label in LISTING_LABELS:
+                if re.search(
+                    r"denied|rejected|not granted|unsuccessful|failed to regain"
+                    r"|will be delisted|appeal (was )?dismissed",
+                    evidence, re.I,
+                ):
+                    continue
+            elif label not in NEGATIVE_LABELS and re.search(
                 r"terminat|withdraw|rejected|failed to|did not meet|missed"
                 r"|clinical hold(?! (?:lifted|removed))",
                 evidence, re.I,
@@ -674,6 +695,34 @@ def _unique_values(values):
     return result
 
 
+def _warrant_resolution(text):
+    """워런트가 행사·만료·취소로 해소됐는지 본문에서 확인한다."""
+    patterns = [
+        ("잔여 워런트 없음", r"no (longer )?(warrants? )?(remain )?(outstanding)|no warrants? outstanding|none of the warrants? remain"),
+        ("행사 완료", r"all (of the )?warrants?[^.]{0,60}(exercised|exercise)|warrants? (were |have been )?exercised in full|exercised in full[^.]{0,40}warrants?"),
+        ("만료됨", r"warrants? (have |has )?(expired|expire unexercised)|all (of the )?warrants?[^.]{0,40}expired"),
+        ("취소됨", r"warrants? (were |have been )?(cancelled|canceled|terminated)|cancelled (all )?(of )?(the )?warrants?"),
+    ]
+    for label, pattern in patterns:
+        if re.search(pattern, text or "", re.I):
+            return True, label
+    return False, ""
+
+
+def _convertible_resolution(text):
+    """전환사채·전환우선주가 전환·상환으로 해소됐는지 확인한다."""
+    patterns = [
+        ("잔여 없음", r"no (longer )?(convertible )?(notes?|debentures?|preferred stock) (remain )?outstanding|none of the (convertible )?notes? remain"),
+        ("전환 완료", r"all (of the )?(convertible )?(notes?|debentures?|preferred stock).{0,180}?converted|converted in full|fully converted|conversion of all"),
+        ("상환 완료", r"(convertible )?(notes?|debentures?).{0,180}?(repaid|redeemed) in full|(repaid|redeemed) in full[^.]{0,60}(notes?|debentures?)|repayment in full of (the )?(convertible )?notes?|all (of the )?(convertible )?notes?[^.]{0,60}(repaid|redeemed)"),
+        ("종료·소멸", r"(convertible )?(notes?|debentures?)[^.]{0,60}(extinguished|satisfied and discharged|terminated)"),
+    ]
+    for label, pattern in patterns:
+        if re.search(pattern, text or "", re.I):
+            return True, label
+    return False, ""
+
+
 def _parse_warrants(text):
     sentences = [
         sentence for sentence in _relevant_sentences(text, r"\bwarrants?\b")
@@ -719,7 +768,7 @@ def _parse_warrants(text):
                 entries.append({"key": key, "count": count, "price": price, "series": series})
         if not expiration:
             match = re.search(
-                r"(?:expire[sd]?|expiration date(?: is)?)\s+(?:on\s+)?"
+                r"(?:expire[sd]?|expiration date(?: is)?|outstanding until|exercisable until)\s+(?:on\s+)?"
                 r"([A-Z][a-z]+\s+\d{1,2},\s+\d{4}|\d{4}-\d{2}-\d{2})",
                 sentence, re.I,
             )
@@ -749,7 +798,10 @@ def _parse_warrants(text):
     ) for sentence in sentences)
     if not entries and not prices and not security_context:
         return None
+    resolved, resolution = _warrant_resolution(text)
     return {
+        "resolved": resolved,
+        "resolution": resolution,
         "entries": entries,
         "prices": _unique_values(prices),
         "prefunded": prefunded,
@@ -824,7 +876,10 @@ def _parse_convertibles(text):
     has_preferred = any(re.search(r"convertible preferred", sentence, re.I) for sentence in sentences)
     if not has_note and not (principal or price or shares):
         return None
+    resolved, resolution = _convertible_resolution(text)
     return {
+        "resolved": resolved,
+        "resolution": resolution,
         "kind": "전환우선주" if has_preferred and not has_note else "전환사채",
         "principal": principal,
         "price": price,
@@ -991,8 +1046,13 @@ def build_risk_lines(text, current_price=None):
     warrants = _parse_warrants(text)
     if warrants:
         total = sum(entry["count"] for entry in warrants["entries"])
-        potential_shares += total
+        if not warrants.get("resolved"):
+            potential_shares += total
         details = []
+        if warrants.get("resolved"):
+            details.append(f"해소됨({warrants.get('resolution') or '종료 확인'}) — 잠재 희석에서 제외")
+        else:
+            details.append("아직 남아 있음")
         if total:
             details.append(f"{_fmt_shares(total)} 행사 가능")
         if warrants["prices"]:
@@ -1004,14 +1064,16 @@ def build_risk_lines(text, current_price=None):
                     item += f"({distance})"
                 price_texts.append(item)
             details.append(" · ".join(price_texts))
-        if warrants["prefunded"]:
-            details.append("프리펀드라 현재가와 무관하게 사실상 즉시 전환 가능")
+        if warrants.get("resolved"):
+            pass
+        elif warrants["prefunded"]:
+            details.append("프리펀드라 현재가와 무관하게 사실상 즉시 전환 가능해 매도 물량이 나올 수 있음")
         elif warrants["prices"] and current_price:
             lowest = min(warrants["prices"])
             if lowest > float(current_price):
-                details.append("행사가를 넘어야 행사 유인이 생김")
+                details.append("행사가가 현재가보다 높아 당장 행사 유인은 낮음")
             else:
-                details.append("이미 행사 유인 구간")
+                details.append("행사가가 현재가보다 낮아 행사 후 매도 물량이 나올 수 있음")
         if warrants["blocker"]:
             details.append(f"보유 한도 {warrants['blocker']}")
         if warrants["expiration"]:
@@ -1022,9 +1084,13 @@ def build_risk_lines(text, current_price=None):
 
     convertibles = _parse_convertibles(text)
     if convertibles:
-        if convertibles["shares"]:
+        if convertibles["shares"] and not convertibles.get("resolved"):
             potential_shares += convertibles["shares"]
         details = []
+        if convertibles.get("resolved"):
+            details.append(f"해소됨({convertibles.get('resolution') or '종료 확인'}) — 잠재 희석에서 제외")
+        else:
+            details.append("아직 남아 있음")
         if convertibles["principal"]:
             details.append(f"원금 {_fmt_money(convertibles['principal'])}")
         if convertibles["interest"]:
@@ -1035,11 +1101,11 @@ def build_risk_lines(text, current_price=None):
             if distance:
                 item += f"({distance})"
             details.append(item)
-            if current_price:
+            if current_price and not convertibles.get("resolved"):
                 if convertibles["price"] > float(current_price):
-                    details.append("전환가를 넘어야 전환 가치 우위")
+                    details.append("전환가가 현재가보다 높아 당장 전환 유인은 낮음")
                 else:
-                    details.append("이미 전환 가치 우위 구간")
+                    details.append("전환가가 현재가보다 낮아 전환 후 매도 물량이 나올 수 있음")
         if convertibles["shares"]:
             details.append(f"전환 시 약 {_fmt_shares(convertibles['shares'])}")
         if convertibles["maturity"]:
@@ -1102,20 +1168,47 @@ def build_risk_lines(text, current_price=None):
 
     listing = _concrete_risk_evidence(
         text,
-        r"deficiency notice|minimum bid price|delisting|non-compliance|listing compliance",
-        r"received|notice|determination|non-compliance|failed to|not in compliance",
+        r"deficiency notice|minimum bid price|delisting|non-compliance|listing compliance"
+        r"|stockholders'? equity|shareholders'? equity|market value of publicly held"
+        r"|delisting determination|appeal",
+        r"received|notice|determination|non-compliance|failed to|not in compliance"
+        r"|deficien|delist|below|appeal",
     )
+    recovered = bool(re.search(
+        r"regained compliance|back in compliance|returned to compliance"
+        r"|delisting determination (was )?(withdrawn|rescinded|reversed)"
+        r"|will remain listed|extension (was )?(granted|approved)",
+        text or "", re.I,
+    ))
     if listing:
         low = listing.lower()
         if "minimum bid" in low:
-            reason = "최소 주가 기준 미달"
+            reason = "최소호가($1) 기준 미달"
+        elif "publicly held" in low:
+            reason = "공개유통 주식 시가총액 기준 미달"
+        elif "equity" in low:
+            reason = "자기자본 기준 미달"
+        elif "delisting determination" in low:
+            reason = "상장폐지 결정 통지"
+        elif "appeal" in low:
+            reason = "상장폐지 항소 절차 진행"
         elif "deficiency" in low:
             reason = "상장 유지 미달 통지"
         elif "delisting" in low:
             reason = "상장폐지 관련 통지"
         else:
             reason = "상장 유지 기준 미달"
-        lines.append(f"상장 위험: {reason}")
+        appeal_by = re.search(
+            r"appeal[^.]{0,60}?(?:by|before|deadline of)\s+"
+            r"([A-Z][a-z]+\s+\d{1,2},\s+\d{4})",
+            text or "", re.I,
+        )
+        if appeal_by:
+            reason += f" · 항소 기한 {_fmt_date(appeal_by.group(1))}"
+        if recovered:
+            lines.append(f"상장 위험: {reason} — 다만 회복·유예·철회가 확인돼 해소 방향")
+        else:
+            lines.append(f"상장 위험: {reason}")
 
     going = _concrete_risk_evidence(
         text,
@@ -1141,14 +1234,21 @@ def build_risk_lines(text, current_price=None):
             parts.append(f"행사·전환·ATM 가능 약 {_fmt_shares(potential_shares)}")
         outstanding = _shares_outstanding(text)
         if outstanding:
-            parts.append(
-                f"발행주식 {_fmt_shares(outstanding)} 대비 약 {total_new / outstanding * 100:.1f}%"
-            )
+            pct = total_new / outstanding * 100
+            parts.append(f"발행주식 {_fmt_shares(outstanding)} 대비 약 {pct:.1f}%")
+            if pct >= 50:
+                parts.append("새 주식이 기존 발행주식의 절반 이상 나올 수 있어 주가 희석 부담이 매우 큼")
+            elif pct >= 20:
+                parts.append("주가가 많이 희석될 수 있는 규모라 부담이 적지 않음")
+            elif pct >= 5:
+                parts.append("희석 부담이 눈에 띄는 규모")
+            else:
+                parts.append("희석 규모는 상대적으로 제한적")
         else:
             parts.append("발행주식수 확인 불가라 희석률은 계산 불가")
         lines.append(f"잠재 희석: 약 {_fmt_shares(total_new)} (" + " · ".join(parts) + ")")
 
-    return lines[:7]
+    return lines[:9]
 
 
 # ============================================================
@@ -1351,7 +1451,9 @@ def get_alpaca_info(ticker):
     info = {
         "price": None, "volume": None, "avg_volume": None,
         "ratio": None, "note": "", "prev_close": None, "change_pct": None,
-        "sip_avg_volume": None,
+        "sip_avg_volume": None, "prev_volume": None, "prev_ratio": None,
+        "recent_volumes": [], "day_high": None, "day_low": None, "day_close": None,
+        "day_open": None, "vwap": None, "bars": [],
     }
     if not ALPACA_API_KEY or not ALPACA_SECRET_KEY:
         info["note"] = "Alpaca 키가 설정되지 않아 확인 불가"
@@ -1365,23 +1467,39 @@ def get_alpaca_info(ticker):
         info["price"] = latest.get("p") or daily.get("c")
         info["volume"] = daily.get("v")
         info["prev_close"] = prev_daily.get("c")
+        info["prev_volume"] = prev_daily.get("v")
+        info["day_high"] = daily.get("h")
+        info["day_low"] = daily.get("l")
+        info["day_close"] = daily.get("c")
+        info["day_open"] = daily.get("o")
+        info["vwap"] = daily.get("vw")
     except Exception as e:
         log("수집 실패", "Alpaca snapshot", ticker, repr(e))
         info["note"] = "Alpaca 시세 조회 실패"
     try:
-        start = (datetime.now(timezone.utc) - timedelta(days=45)).strftime("%Y-%m-%d")
+        start = (datetime.now(timezone.utc) - timedelta(days=95)).strftime("%Y-%m-%d")
         bars_data = _alpaca_get(
             f"/v2/stocks/{symbol}/bars?timeframe=1Day&start={start}"
-            f"&limit=30&feed=iex&sort=desc"
+            f"&limit=60&feed=iex&sort=desc"
         )
         bars = bars_data.get("bars") or []
-        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        past_volumes = [
-            float(b["v"]) for b in bars
-            if b.get("v") is not None and not str(b.get("t", "")).startswith(today)
-        ][:20]
+        today = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+        # 지표 계산용 일봉은 오래된 것부터 정렬해 보관한다(오늘 봉은 스냅샷으로 대체).
+        info["bars"] = [
+            {"t": b.get("t", ""), "o": b.get("o"), "h": b.get("h"), "l": b.get("l"),
+             "c": b.get("c"), "v": b.get("v"), "vw": b.get("vw")}
+            for b in reversed(bars)
+            if b.get("c") is not None and b.get("v") is not None
+            and not str(b.get("t", "")).startswith(today)
+        ]
+        if info["bars"] and info["prev_close"] is None:
+            info["prev_close"] = info["bars"][-1].get("c")
+        past_volumes = [float(b["v"]) for b in reversed(info["bars"])][:20]
         if past_volumes:
             info["avg_volume"] = sum(past_volumes) / len(past_volumes)
+            if info["prev_volume"] is None:
+                info["prev_volume"] = past_volumes[0]
+            info["recent_volumes"] = list(reversed(past_volumes[:5]))
         if info["volume"] is None and bars:
             info["volume"] = bars[0].get("v")
         if info["price"] is None and bars:
@@ -1411,6 +1529,8 @@ def get_alpaca_info(ticker):
         log("수집 실패", "Alpaca SIP 평균거래량", ticker, repr(e))
     if info["volume"] is not None and info["avg_volume"]:
         info["ratio"] = float(info["volume"]) / float(info["avg_volume"])
+    if info["volume"] is not None and info["prev_volume"]:
+        info["prev_ratio"] = float(info["volume"]) / float(info["prev_volume"])
     if info["price"] is not None and info["prev_close"]:
         info["change_pct"] = (float(info["price"]) / float(info["prev_close"]) - 1) * 100
     return info
@@ -1550,7 +1670,212 @@ def _elapsed_text(item, now=None):
     return f"발표 후 {minutes // (60 * 24)}일"
 
 
+def compute_trader_indicators(market, float_shares=None, shares_outstanding=None):
+    """전문 트레이더 매집 지표를 일봉으로 계산한다. 실패한 항목은 빼고 반환한다.
+
+    근거: StockCharts ChartSchool(CMF/OBV), Nasdaq(RVOL·low float),
+    Schwab(VWAP·accumulation stage). FINRA 다크풀/ATS는 지연 공개라 제외한다.
+    """
+    ind = {}
+    try:
+        price = float(market["price"]) if market.get("price") else None
+    except (TypeError, ValueError):
+        price = None
+    volume = market.get("volume")
+    if market.get("ratio") is not None:
+        ind["rvol20"] = float(market["ratio"])
+    if market.get("prev_ratio") is not None:
+        ind["rvol_prev"] = float(market["prev_ratio"])
+    if price and volume:
+        ind["dollar_volume"] = price * float(volume)
+    base_shares = float_shares or shares_outstanding
+    if volume and base_shares:
+        ind["float_rotation"] = float(volume) / float(base_shares)
+        ind["float_basis"] = "유통주식" if float_shares else "발행주식"
+    vwap = market.get("vwap")
+    if price and vwap:
+        ind["vwap"] = float(vwap)
+        ind["vwap_pct"] = (price / float(vwap) - 1) * 100
+    if market.get("day_open") and market.get("prev_close"):
+        ind["gap_pct"] = (float(market["day_open"]) / float(market["prev_close"]) - 1) * 100
+    high, low = market.get("day_high"), market.get("day_low")
+    close = market.get("day_close") or price
+    if high and low and close and float(high) > float(low):
+        ind["close_location"] = (float(close) - float(low)) / (float(high) - float(low))
+
+    bars = []
+    for b in market.get("bars") or []:
+        try:
+            bars.append({
+                "o": float(b["o"]) if b.get("o") is not None else float(b["c"]),
+                "h": float(b["h"]), "l": float(b["l"]),
+                "c": float(b["c"]), "v": float(b["v"]),
+                "vw": float(b["vw"]) if b.get("vw") else None,
+            })
+        except (KeyError, TypeError, ValueError):
+            continue
+    # 오늘 봉을 스냅샷 값으로 붙인다.
+    if price and volume and high and low:
+        bars = bars + [{
+            "o": float(market.get("day_open") or price), "h": float(high),
+            "l": float(low), "c": float(close or price), "v": float(volume),
+            "vw": float(vwap) if vwap else None,
+        }]
+    if len(bars) >= 5:
+        # OBV 추세와 가격과의 괴리(divergence)
+        obv, obv_series = 0.0, []
+        for i, b in enumerate(bars):
+            if i and b["c"] > bars[i - 1]["c"]:
+                obv += b["v"]
+            elif i and b["c"] < bars[i - 1]["c"]:
+                obv -= b["v"]
+            obv_series.append(obv)
+        look = min(10, len(bars) - 1)
+        ind["obv_up"] = obv_series[-1] > obv_series[-1 - look]
+        price_change = (bars[-1]["c"] / bars[-1 - look]["c"] - 1) * 100 if bars[-1 - look]["c"] else 0
+        ind["obv_divergence"] = bool(ind["obv_up"] and price_change <= 2)
+        # Up/Down Volume Ratio (최근 10일)
+        up_vol = down_vol = 0.0
+        for i in range(max(1, len(bars) - 10), len(bars)):
+            if bars[i]["c"] > bars[i - 1]["c"]:
+                up_vol += bars[i]["v"]
+            elif bars[i]["c"] < bars[i - 1]["c"]:
+                down_vol += bars[i]["v"]
+        if down_vol > 0:
+            ind["up_down_ratio"] = up_vol / down_vol
+        elif up_vol > 0:
+            ind["up_down_ratio"] = 10.0  # 하락일 거래량이 없으면 10x 이상으로 본다
+        # Higher Lows: 최근 3일 저점이 계속 높아지는지
+        lows = [b["l"] for b in bars[-3:]]
+        ind["higher_lows"] = len(lows) == 3 and lows[0] < lows[1] < lows[2]
+    if len(bars) >= 10:
+        # CMF 20일 (Chaikin Money Flow)
+        window = bars[-20:]
+        mf_volume = total_volume = 0.0
+        for b in window:
+            if b["h"] > b["l"]:
+                mfm = ((b["c"] - b["l"]) - (b["h"] - b["c"])) / (b["h"] - b["l"])
+                mf_volume += mfm * b["v"]
+            total_volume += b["v"]
+        if total_volume > 0:
+            ind["cmf"] = mf_volume / total_volume
+    if len(bars) >= 21:
+        prior = bars[:-1]
+        ind["breakout_20d"] = bool(price and price > max(b["h"] for b in prior[-20:]))
+        avg5 = sum(b["v"] for b in prior[-5:]) / 5
+        avg20 = sum(b["v"] for b in prior[-20:]) / 20
+        ind["dry_up_expansion"] = bool(
+            avg20 > 0 and avg5 < avg20 * 0.7
+            and ind.get("rvol20") is not None and ind["rvol20"] >= 3
+        )
+    # Distribution(분산) 경고: 거래량 폭증인데 하락/저가 마감이면 매집이 아니다.
+    change = market.get("change_pct")
+    ind["distribution"] = bool(
+        ind.get("rvol20") is not None and ind["rvol20"] >= 3
+        and ((change is not None and change <= -5)
+             or (ind.get("close_location") is not None and ind["close_location"] <= 0.2))
+    )
+    return ind
+
+
+def accumulation_signals(market, matches=None, indicators=None):
+    """세력 매집을 단정하지 않고, 확인 가능한 근거만 점수로 보여준다.
+
+    반환: (점수, 근거 목록, 경고 목록)
+    """
+    ind = indicators if indicators is not None else compute_trader_indicators(
+        market,
+        float_shares=(market.get("short") or {}).get("float_shares"),
+        shares_outstanding=(market.get("short") or {}).get("shares_outstanding"),
+    )
+    score = 0
+    reasons = []
+    warnings = []
+    ratio = market.get("ratio")
+    prev_ratio = market.get("prev_ratio")
+    change = market.get("change_pct")
+    if ratio is not None and ratio >= 3 and change is not None and change > 5:
+        score += 2
+        reasons.append(f"RVOL {ratio:.1f}x + 주가 {change:+.1f}% 상승")
+    elif ratio is not None and ratio >= 3:
+        score += 1
+        reasons.append(f"RVOL {ratio:.1f}x로 거래량 급증")
+    if prev_ratio is not None and prev_ratio >= 2:
+        score += 1
+        reasons.append(f"거래량이 어제보다 {prev_ratio:.1f}배")
+    volumes = [float(v) for v in (market.get("recent_volumes") or []) if v]
+    if market.get("volume"):
+        volumes = volumes + [float(market["volume"])]
+    if len(volumes) >= 4 and all(volumes[i] < volumes[i + 1] for i in range(len(volumes) - 4, len(volumes) - 1)):
+        score += 1
+        reasons.append("거래량이 며칠 연속 증가")
+    rotation = ind.get("float_rotation")
+    if rotation is not None and rotation >= 2:
+        score += 2
+        reasons.append(f"Float Rotation {rotation:.1f}x ({ind.get('float_basis', '유통주식')} 전체가 2번 이상 거래)")
+    elif rotation is not None and rotation >= 1:
+        score += 1
+        reasons.append(f"Float Rotation {rotation:.1f}x ({ind.get('float_basis', '유통주식')} 전체가 하루에 거래)")
+    elif rotation is not None and rotation >= 0.5:
+        score += 1
+        reasons.append(f"Float Rotation {rotation:.1f}x ({ind.get('float_basis', '유통주식')} 절반 이상 거래)")
+    if ind.get("vwap_pct") is not None and ind["vwap_pct"] >= 3:
+        score += 1
+        reasons.append(f"VWAP 위 +{ind['vwap_pct']:.1f}% (매수 우위)")
+    cmf = ind.get("cmf")
+    if cmf is not None and cmf >= 0.25:
+        score += 2
+        reasons.append(f"CMF {cmf:+.2f} (자금 유입 강함)")
+    elif cmf is not None and cmf >= 0.1:
+        score += 1
+        reasons.append(f"CMF {cmf:+.2f} (자금 유입)")
+    if ind.get("obv_divergence"):
+        score += 2
+        reasons.append("OBV 상승 (가격보다 먼저 거래량 유입)")
+    elif ind.get("obv_up"):
+        score += 1
+        reasons.append("OBV 상승 추세")
+    up_down = ind.get("up_down_ratio")
+    if up_down is not None and up_down >= 3:
+        score += 2
+        reasons.append(f"Up/Down Volume {up_down:.1f}x (상승일 거래량 우세)")
+    elif up_down is not None and up_down >= 2:
+        score += 1
+        reasons.append(f"Up/Down Volume {up_down:.1f}x")
+    if ind.get("higher_lows"):
+        score += 1
+        reasons.append("Higher Lows (저점이 계속 높아짐)")
+    if ind.get("dry_up_expansion"):
+        score += 2
+        reasons.append("Volume Dry-Up 후 Expansion (거래량 마름 뒤 급증)")
+    if ind.get("breakout_20d"):
+        score += 1
+        reasons.append("20일 고가 돌파 (Breakout)")
+    if ind.get("close_location") is not None and ind["close_location"] >= 0.8 \
+            and change is not None and change > 0:
+        score += 1
+        reasons.append("Close Location 고가 근처 (종가가 당일 고가 근처)")
+    short = market.get("short") or {}
+    if short.get("short_percent") is not None and short["short_percent"] >= 10:
+        score += 1
+        reasons.append(f"공매도 비율 {short['short_percent']:.1f}%로 높아 숏커버 물량 가능")
+    labels = {m.get("label", "") for m in (matches or [])}
+    if any("내부자" in label or "13D" in label or "대주주" in label for label in labels):
+        score += 2
+        reasons.append("내부자 매수·대주주 공시 동반")
+    if ind.get("distribution"):
+        score -= 3
+        warnings.append("Distribution 경고: 거래량은 폭증했는데 주가 하락/저가 마감이라 매집이 아니라 분산(매도 물량)일 수 있어요")
+    return score, reasons, warnings
+
 CATALYST_EXPLANATIONS = {
+    "상장유지 기준 회복": "상장폐지 위험에서 벗어나 상장유지 기준을 다시 충족했어요.",
+    "상장폐지 결정 철회·상장 유지": "상장폐지 결정이 철회됐거나 상장 유지가 확정됐어요.",
+    "상장폐지 유예·연장 승인": "기준을 회복할 시간을 추가로 받았어요. 상장폐지가 미뤄진 상태예요.",
+    "항소·심리 결과 상장 유지": "항소·심리 결과로 상장이 유지됐어요.",
+    "거래 재개": "멈췄던 거래가 다시 시작됐어요. 재개 직후 변동성이 클 수 있어요.",
+    "재상장·상위 거래소 이전": "나스닥·NYSE에 다시 상장되거나 상위 거래소로 이전해요.",
+    "SEC 거래정지 종료": "SEC 거래정지가 끝나 거래가 가능해졌어요.",
     "주요 임상 결과 발표": "임상시험의 핵심 결과가 발표됐어요.",
     "긍정적인 임상 결과": "임상 결과가 긍정적으로 발표됐어요.",
     "주요 평가지표 달성": "임상시험의 주요 목표를 달성했어요.",
@@ -1629,12 +1954,17 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
     volume = market.get("volume")
     ratio = market.get("ratio")
     lines += ["", "📊 <b>거래량·판단 재료</b>"]
-    if volume is not None or ratio is not None:
-        volume_text = _fmt_num(volume) if volume is not None else "확인 불가"
-        ratio_text = f"IEX 평균 대비 {ratio:.2f}배" if ratio is not None else "IEX 평균 대비 확인 불가"
-        lines.append(f"• 거래량 {volume_text} · {ratio_text}")
+    if volume is not None:
+        lines.append(f"• 오늘 거래량 {_fmt_num(volume)}")
     else:
-        lines.append("• 거래량 확인 불가")
+        lines.append("• 오늘 거래량 확인 불가")
+    if market.get("prev_volume") is not None:
+        prev_text = f"• 어제 거래량 {_fmt_num(market['prev_volume'])}"
+        if market.get("prev_ratio") is not None:
+            prev_text += f" · 오늘은 어제 대비 {market['prev_ratio']:.2f}배"
+        lines.append(prev_text)
+    if ratio is not None:
+        lines.append(f"• RVOL {ratio:.2f}x (20일 평균 대비 거래량, IEX 기준)")
     if market.get("sip_avg_volume"):
         lines.append(f"• 전체시장 평균거래량(15분 지연) 약 {_fmt_num(market['sip_avg_volume'])}")
     if market.get("change_pct") is not None:
@@ -1659,6 +1989,39 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
         if short.get("settlement_date"):
             parts.append(f"{short['settlement_date']} 기준")
         lines.append("• " + " · ".join(parts) + " (FINRA 자료)")
+    indicators = compute_trader_indicators(
+        market, float_shares=short.get("float_shares"), shares_outstanding=outstanding)
+    if indicators.get("dollar_volume"):
+        lines.append(f"• Dollar Volume 약 {_fmt_money(indicators['dollar_volume'])} (오늘 거래대금)")
+    if indicators.get("float_rotation") is not None:
+        lines.append(
+            f"• Float Rotation {indicators['float_rotation']:.2f}x "
+            f"({indicators.get('float_basis', '유통주식')}의 {indicators['float_rotation']:.1f}배가 거래됨)")
+    if indicators.get("vwap_pct") is not None:
+        where = "위" if indicators["vwap_pct"] >= 0 else "아래"
+        control = "매수 우위" if indicators["vwap_pct"] >= 0 else "매도 우위"
+        lines.append(
+            f"• VWAP {where} {indicators['vwap_pct']:+.1f}% "
+            f"(평균 체결가 {_fmt_price(indicators['vwap'])}, {control})")
+    flow_parts = []
+    if indicators.get("cmf") is not None:
+        flow_parts.append(f"CMF {indicators['cmf']:+.2f} (자금 유입)" if indicators["cmf"] > 0
+                          else f"CMF {indicators['cmf']:+.2f} (자금 유출)")
+    if indicators.get("obv_divergence"):
+        flow_parts.append("OBV 상승 (가격보다 먼저 거래량 유입)")
+    elif indicators.get("obv_up"):
+        flow_parts.append("OBV 상승 추세")
+    if indicators.get("up_down_ratio") is not None:
+        flow_parts.append(f"Up/Down Volume {indicators['up_down_ratio']:.1f}x")
+    if flow_parts:
+        lines.append("• " + " · ".join(flow_parts))
+    if indicators.get("gap_pct") is not None and abs(indicators["gap_pct"]) >= 3:
+        lines.append(f"• Gap {indicators['gap_pct']:+.1f}% (전일 종가 대비 시가)")
+    acc_score, acc_reasons, acc_warnings = accumulation_signals(market, matches, indicators)
+    if acc_score >= 2 and acc_reasons:
+        lines.append(f"• 매집 가능성 신호 {acc_score}점: " + " · ".join(acc_reasons) + " (단정은 아니에요)")
+    for warning in acc_warnings:
+        lines.append(f"• ⚠️ {warning}")
     for key_number in extract_key_numbers(full_text):
         lines.append(f"• 핵심 숫자: {esc(key_number)}")
 
@@ -1681,13 +2044,16 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
 # ============================================================
 # 거래정지·재개 (Nasdaq Trader RSS)
 # ============================================================
+# 변동성 정지(LUDP/M)는 관심 대상이 아니라 제외한다.
+# 상장폐지 전후와 연결되는 뉴스 대기·추가정보 요청·규제 정지만 본다.
 HALT_REASONS = {
     "T1": "뉴스 발표 대기",
-    "T2": "뉴스 발표됨",
+    "T2": "뉴스 발표 후 재개",
     "T12": "거래소 추가정보 요청",
-    "LUDP": "변동성으로 인한 일시 정지",
-    "M": "변동성으로 인한 일시 정지",
+    "H10": "SEC 거래정지",
+    "H11": "규제 우려로 인한 정지",
 }
+HALT_CODE_PATTERN = r"\b(T12|T1|T2|H10|H11)\b"
 
 
 def _parse_et_datetime(date_text, time_text=""):
@@ -1738,8 +2104,8 @@ def parse_trade_halts(raw):
             fields.get("reasoncode") or fields.get("haltreasoncode")
             or fields.get("reason") or fields.get("haltreason") or ""
         ).strip().upper()
-        reason_match = re.search(r"\b(T1|T2|T12|LUDP|M)\b", reason) or re.search(
-            r"\b(?:reason(?: code)?)\s*[:\-]?\s*(T1|T2|T12|LUDP|M)\b", joined, re.I
+        reason_match = re.search(HALT_CODE_PATTERN, reason) or re.search(
+            r"\b(?:reason(?: code)?)\s*[:\-]?\s*" + HALT_CODE_PATTERN, joined, re.I
         )
         reason = reason_match.group(1).upper() if reason_match else reason
         if not symbol or reason not in HALT_REASONS:
@@ -1776,7 +2142,11 @@ def format_halt_alert(number, event, company, market, exchange, resumed=False):
     moment = event["resume_dt"] if resumed and event.get("resume_dt") else event["halt_dt"]
     kst = moment.astimezone(ZoneInfo("Asia/Seoul"))
     eastern = moment.astimezone(ZoneInfo("America/New_York"))
-    title = "거래 재개" if resumed else "거래정지"
+    halt_hours = None
+    if event.get("resume_dt") and event.get("halt_dt"):
+        halt_hours = (event["resume_dt"] - event["halt_dt"]).total_seconds() / 3600
+    long_halt = bool(resumed and halt_hours is not None and halt_hours >= 24)
+    title = "장기 정지 후 거래 재개" if long_halt else ("거래 재개" if resumed else "거래정지")
     lines = [
         f"🚨 <b>ALERT #{number} · {esc(event['symbol'])} · {title}</b>",
         f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
@@ -1789,6 +2159,15 @@ def format_halt_alert(number, event, company, market, exchange, resumed=False):
         f"• <b>{title}</b>",
         f"  이유: {esc(HALT_REASONS.get(event['reason'], '거래소 조치'))} 사유로 {'거래가 재개됐어요.' if resumed else '거래가 멈췄어요.'}",
     ]
+    if halt_hours is not None and halt_hours >= 1:
+        if halt_hours >= 24:
+            lines.append(f"  정지 기간: 약 {halt_hours / 24:.1f}일")
+        else:
+            lines.append(f"  정지 기간: 약 {halt_hours:.1f}시간")
+    if long_halt:
+        lines.append("  상장폐지 전후 재개 구간이라 급등·급락 변동성이 클 수 있어요.")
+    elif event["reason"] in ("T12", "H10", "H11") and not resumed:
+        lines.append("  상장 유지·규제 문제와 연결될 수 있는 정지예요. 재개 공시를 같이 보세요.")
     if market.get("change_pct") is not None:
         sign = "+" if market["change_pct"] >= 0 else ""
         lines += ["", "📊 <b>판단 재료</b>", f"• 전일 대비 {sign}{market['change_pct']:.1f}%"]
@@ -2525,9 +2904,15 @@ def self_test():
     <link>https://www.nasdaqtrader.com/trader.aspx?id=tradehalts</link></item>
     <item><title>OTCX halt</title><symbol>OTCX</symbol><reasonCode>H10</reasonCode>
     <haltDate>12/18/2026</haltDate><haltTime>15:31:00</haltTime></item>
+    <item><title>VOL halt</title><symbol>VOLX</symbol><reasonCode>LUDP</reasonCode>
+    <haltDate>12/18/2026</haltDate><haltTime>15:32:00</haltTime></item>
+    <item><title>VOL2 halt</title><symbol>VOLY</symbol><reasonCode>M</reasonCode>
+    <haltDate>12/18/2026</haltDate><haltTime>15:33:00</haltTime></item>
     </channel></rss>"""
     halts = parse_trade_halts(halt_raw)
-    assert len(halts) == 1 and halts[0]["symbol"] == "ABCD" and halts[0]["resume_dt"] is not None
+    # 변동성 정지(LUDP/M)는 제외하고 SEC 정지(H10)는 포함한다.
+    assert {h["symbol"] for h in halts} == {"ABCD", "OTCX"}
+    assert halts[0]["resume_dt"] is not None
     halt_message = format_halt_alert(92, halts[0], "ABCD Therapeutics Inc",
                                      {"price": 1.0, "change_pct": 12.3}, "Nasdaq")
     assert "거래정지" in halt_message and "뉴스 발표 대기" in halt_message
@@ -2590,6 +2975,117 @@ def self_test():
     )
     assert any("계약·수주 규모 $25.00M" in key for key in keys)
     assert any("320명" in key for key in keys)
+    # 상장폐지 전후 촉매: 회복·유예·재개·재상장은 강한 촉매, 폐지 통지 자체는 아님
+    for sample, label in [
+        ("The company regained compliance with the Nasdaq minimum bid price rule.", "상장유지 기준 회복"),
+        ("Nasdaq granted an extension to regain compliance until June 30, 2027.", "상장폐지 유예·연장 승인"),
+        ("Trading in the common stock will resume on Nasdaq tomorrow.", "거래 재개"),
+        ("The company announced its uplisting to Nasdaq.", "재상장·상위 거래소 이전"),
+        ("The delisting determination was withdrawn and the shares will remain listed.", "상장폐지 결정 철회·상장 유지"),
+    ]:
+        labels = {m["label"] for m in strong_matches(detect_catalysts(sample))}
+        assert label in labels, (sample, labels)
+    notice_only = detect_catalysts(
+        "The company received a delisting determination notice from Nasdaq "
+        "for failure to meet the minimum bid price requirement."
+    )
+    assert not strong_matches(notice_only)
+    denied = detect_catalysts("Nasdaq denied the extension to regain compliance.")
+    assert "상장폐지 유예·연장 승인" not in {m["label"] for m in strong_matches(denied)}
+
+    # 워런트 해소/미해소
+    resolved_w = build_risk_lines(
+        "The warrants to purchase 2,000,000 shares at an exercise price of $0.50 per share "
+        "were exercised in full and no warrants remain outstanding. "
+        "There were 20,000,000 shares of common stock outstanding.",
+        current_price=1.00,
+    )
+    joined_w = "\n".join(resolved_w)
+    assert "해소됨" in joined_w and "잠재 희석:" not in joined_w
+    open_w = build_risk_lines(
+        "Warrants to purchase 2,000,000 shares at an exercise price of $0.50 per share "
+        "remain outstanding until December 31, 2028. "
+        "There were 20,000,000 shares of common stock outstanding.",
+        current_price=1.00,
+    )
+    joined_open = "\n".join(open_w)
+    assert "아직 남아 있음" in joined_open and "매도 물량" in joined_open
+    assert "현재가보다 50.0% 낮음" in joined_open and "만료 2028-12-31" in joined_open
+    assert "발행주식 20,000,000주 대비 약 10.0%" in joined_open
+
+    # 전환사채 상환 해소
+    resolved_c = build_risk_lines(
+        "The convertible notes in the aggregate principal amount of $5,000,000 "
+        "with a conversion price of $1.10 per share were repaid in full.",
+        current_price=1.00,
+    )
+    joined_c = "\n".join(resolved_c)
+    assert "해소됨" in joined_c and "잠재 희석:" not in joined_c
+
+    # 어제 대비 거래량 + 매집 가능성 신호
+    market2 = {
+        "price": 1.20, "volume": 3_000_000, "prev_volume": 1_000_000,
+        "prev_ratio": 3.0, "avg_volume": 600_000, "ratio": 5.0,
+        "change_pct": 18.0, "recent_volumes": [400000, 600000, 900000, 1000000],
+        "day_high": 1.25, "day_low": 0.95, "day_close": 1.20,
+        "short": {"short_percent": 14.0, "days_to_cover": 3.2,
+                  "settlement_date": "2026-12-15", "shares_outstanding": 20000000},
+    }
+    score, reasons, warnings = accumulation_signals(market2, matches)
+    assert score >= 4 and reasons
+    message2 = format_alert(95, "ABCD", "ABCD Therapeutics Inc", item, matches, {},
+                            market2, "Nasdaq", text)
+    assert "오늘 거래량 3,000,000주" in message2
+    assert "어제 거래량 1,000,000주" in message2 and "어제 대비 3.00배" in message2
+    assert "RVOL 5.00x" in message2
+    assert "매집 가능성 신호" in message2 and "단정은 아니에요" in message2
+    assert "시가총액" in message2 and "공매도 비율 14.0%" in message2
+    # 근거 없으면 매집 신호를 표시하지 않는다.
+    quiet = format_alert(96, "ABCD", "ABCD Therapeutics Inc", item, matches, {},
+                         {"price": 1.0, "volume": 100000, "prev_volume": 120000,
+                          "prev_ratio": 0.83, "ratio": 0.9, "change_pct": -1.0},
+                         "Nasdaq", text)
+    assert "매집 가능성 신호" not in quiet
+
+    # 전문 트레이더 지표 픽스처: 25일 상승 일봉 + 오늘 급증
+    bars_fixture = []
+    for i in range(25):
+        base = 0.50 + i * 0.01
+        bars_fixture.append({"o": base, "h": base + 0.06, "l": base - 0.02,
+                             "c": base + 0.05, "v": 200000 + i * 10000, "vw": base + 0.02})
+    market3 = {
+        "price": 1.20, "volume": 3_000_000, "prev_volume": 1_000_000,
+        "prev_ratio": 3.0, "avg_volume": 600_000, "ratio": 5.0,
+        "change_pct": 18.0, "day_open": 1.10, "prev_close": 1.02,
+        "day_high": 1.25, "day_low": 1.05, "day_close": 1.20, "vwap": 1.13,
+        "bars": bars_fixture,
+        "short": {"short_percent": 14.0, "days_to_cover": 3.2,
+                  "float_shares": 1500000, "shares_outstanding": 20000000},
+    }
+    ind3 = compute_trader_indicators(market3, float_shares=1500000, shares_outstanding=20000000)
+    assert ind3["float_rotation"] == 2.0 and ind3["float_basis"] == "유통주식"
+    assert ind3["dollar_volume"] == 3_600_000
+    assert ind3["vwap_pct"] > 3 and ind3["gap_pct"] > 3
+    assert ind3["cmf"] > 0.1 and ind3["obv_up"] and ind3["up_down_ratio"] >= 3
+    assert ind3["higher_lows"] and ind3["breakout_20d"] and not ind3["distribution"]
+    score3, reasons3, warnings3 = accumulation_signals(market3, matches, ind3)
+    assert score3 >= 8 and not warnings3
+    joined3 = " ".join(reasons3)
+    assert "Float Rotation" in joined3 and "CMF" in joined3 and "VWAP" in joined3
+    message3 = format_alert(97, "ABCD", "ABCD Therapeutics Inc", item, matches, {},
+                            market3, "Nasdaq", text)
+    assert "Float Rotation 2.00x" in message3 and "Dollar Volume" in message3
+    assert "VWAP 위" in message3 and "CMF" in message3 and "OBV" in message3
+    # Distribution 감점: 거래량 폭증 + 하락 + 저가 마감
+    market4 = dict(market3, price=0.80, change_pct=-15.0, day_open=1.00,
+                   day_high=1.02, day_low=0.78, day_close=0.80, vwap=0.95)
+    ind4 = compute_trader_indicators(market4, float_shares=1500000)
+    assert ind4["distribution"]
+    score4, _, warnings4 = accumulation_signals(market4, matches, ind4)
+    assert warnings4 and "Distribution" in warnings4[0]
+    message4 = format_alert(98, "ABCD", "ABCD Therapeutics Inc", item, matches, {},
+                            market4, "Nasdaq", text)
+    assert "Distribution 경고" in message4
     log("SELF-TEST", "통과")
     return 0
 
