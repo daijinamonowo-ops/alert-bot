@@ -8,9 +8,9 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 
-# =========================================================
-# 기본 설정
-# =========================================================
+# =====================================================
+# SETTINGS
+# =====================================================
 
 TOKEN = os.environ["TELEGRAM_TOKEN"]
 CHAT = os.environ["TELEGRAM_CHAT_ID"]
@@ -24,6 +24,7 @@ WARNING_RATIO = 2.0
 STRONG_RATIO = 3.0
 
 AVERAGE_BARS = 20
+MIN_BARS = 10
 RECENT_BARS = 5
 
 SEEN_FILE = "seen.json"
@@ -32,7 +33,7 @@ ALERT_FILE = "alerts.json"
 
 SEC_USER_AGENT = os.getenv(
     "SEC_USER_AGENT",
-    "StockAlertBot/1.0 contact: admin@example.com"
+    "StockAlertBot contact admin@example.com"
 )
 
 FEEDS = [
@@ -40,45 +41,39 @@ FEEDS = [
     "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&company=&dateb=&owner=include&count=100&output=atom",
 ]
 
-# =========================================================
-# 급등 촉매 키워드
-# =========================================================
+IGNORED = {
+    "USA", "CEO", "FDA", "SEC", "IPO", "LLC",
+    "INC", "PLC", "NYSE", "NASDAQ", "AMEX",
+    "THE", "FOR", "AND", "WITH", "FROM",
+    "NEW", "ALL", "NOW", "ARE", "HAS",
+    "WAS", "CAN", "OUR", "ITS", "YOU",
+    "OUT", "API", "USD", "EUR", "AI",
+    "TV", "NEWS", "EPS", "CFO", "COO",
+    "CTO", "PHASE", "NDA", "BLA", "PDUFA",
+}
+
+# =====================================================
+# CATALYST KEYWORDS
+# =====================================================
 
 CATALYSTS = {
     "인수합병·바이아웃": [
-        "merger",
-        "acquisition",
-        "acquire",
-        "acquired",
-        "to be acquired",
-        "takeover",
-        "buyout",
-        "going private",
+        "merger", "acquisition", "acquire", "acquired",
+        "takeover", "buyout", "going private",
         "definitive merger agreement",
         "definitive acquisition agreement",
-        "business combination",
-        "strategic alternatives",
-        "strategic review",
-        "letter of intent",
-        "LOI",
-        "tender offer",
-        "cash consideration",
-        "all-cash transaction",
+        "business combination", "strategic alternatives",
+        "strategic review", "tender offer",
+        "cash consideration", "asset acquisition",
     ],
 
     "임상 성공·긍정 결과": [
-        "positive topline",
-        "positive top-line",
-        "positive clinical results",
-        "positive clinical data",
-        "met primary endpoint",
-        "met the primary endpoint",
+        "positive topline", "positive top-line",
+        "positive clinical results", "positive clinical data",
+        "met primary endpoint", "met the primary endpoint",
         "met secondary endpoint",
-        "met the primary and secondary endpoints",
         "statistically significant",
-        "clinically meaningful",
-        "demonstrated efficacy",
-        "clinical success",
+        "clinically meaningful", "clinical success",
         "successful clinical trial",
         "positive phase 1 results",
         "positive phase 2 results",
@@ -89,167 +84,92 @@ CATALYSTS = {
     ],
 
     "임상 단계·진행": [
-        "phase 1",
-        "phase i",
-        "phase 2",
-        "phase ii",
-        "phase 3",
-        "phase iii",
-        "phase 4",
-        "phase iv",
-        "phase 1/2",
-        "phase 2/3",
-        "phase 1b",
-        "phase 2b",
-        "phase 3b",
-        "clinical trial",
-        "clinical study",
-        "first patient dosed",
-        "first patient enrolled",
-        "first patient treated",
+        "phase 1", "phase i", "phase 2", "phase ii",
+        "phase 3", "phase iii", "phase 4", "phase iv",
+        "phase 1/2", "phase 2/3",
+        "phase 1b", "phase 2b", "phase 3b",
+        "clinical trial", "clinical study",
+        "first patient dosed", "first patient enrolled",
+        "first patient treated", "completed enrollment",
         "patient enrollment completed",
-        "completed enrollment",
         "clinical trial initiation",
-        "initiated phase",
-        "dosing initiated",
-        "interim analysis",
-        "interim results",
-        "topline results",
-        "data readout",
+        "initiated phase", "dosing initiated",
+        "interim analysis", "interim results",
+        "topline results", "data readout",
     ],
 
     "FDA·규제 승인": [
-        "FDA approval",
-        "FDA approves",
-        "FDA approved",
-        "FDA clearance",
-        "FDA cleared",
-        "FDA authorization",
-        "FDA grants",
-        "FDA accepts NDA",
-        "FDA accepts BLA",
-        "NDA approval",
-        "BLA approval",
-        "PDUFA",
-        "priority review",
-        "fast track designation",
+        "FDA approval", "FDA approves", "FDA approved",
+        "FDA clearance", "FDA cleared",
+        "FDA authorization", "FDA grants",
+        "FDA accepts NDA", "FDA accepts BLA",
+        "NDA approval", "BLA approval", "PDUFA",
+        "priority review", "fast track designation",
         "breakthrough therapy designation",
-        "orphan drug designation",
-        "accelerated approval",
-        "emergency use authorization",
-        "510(k) clearance",
-        "de novo authorization",
-        "IND clearance",
-        "IND accepted",
-        "regulatory approval",
+        "orphan drug designation", "accelerated approval",
+        "emergency use authorization", "510(k) clearance",
+        "de novo authorization", "IND clearance",
+        "IND accepted", "regulatory approval",
         "regulatory clearance",
     ],
 
     "대형 계약·수주": [
-        "major contract",
-        "large contract",
+        "major contract", "large contract",
         "multi-million dollar contract",
         "multimillion-dollar contract",
-        "multi-year contract",
-        "government contract",
-        "federal contract",
-        "defense contract",
-        "contract awarded",
-        "awarded contract",
-        "contract win",
-        "selected by",
-        "purchase order",
-        "received an order",
-        "commercial agreement",
-        "supply agreement",
-        "strategic agreement",
-        "long-term agreement",
-        "record order",
-        "major customer",
+        "multi-year contract", "government contract",
+        "federal contract", "defense contract",
+        "contract awarded", "awarded contract",
+        "contract win", "selected by",
+        "purchase order", "received an order",
+        "commercial agreement", "supply agreement",
+        "strategic agreement", "long-term agreement",
+        "record order", "major customer",
     ],
 
     "파트너십·라이선스": [
-        "strategic partnership",
-        "partnership agreement",
-        "global partnership",
-        "exclusive partnership",
-        "collaboration agreement",
-        "strategic collaboration",
-        "license agreement",
-        "licensing agreement",
-        "exclusive license",
-        "technology licensing",
-        "joint development",
-        "co-development",
-        "distribution agreement",
-        "commercial partnership",
+        "strategic partnership", "partnership agreement",
+        "global partnership", "exclusive partnership",
+        "collaboration agreement", "strategic collaboration",
+        "license agreement", "licensing agreement",
+        "exclusive license", "technology licensing",
+        "joint development", "co-development",
+        "distribution agreement", "commercial partnership",
     ],
 
     "특허·신기술·제품": [
-        "patent granted",
-        "patent issued",
-        "patent approved",
-        "patent allowance",
-        "patent allowed",
-        "exclusive patent",
-        "patent protection",
-        "breakthrough technology",
-        "technology breakthrough",
-        "successful demonstration",
-        "commercial launch",
-        "product launch",
-        "first commercial sale",
-        "market launch",
-        "new product",
-        "new platform",
+        "patent granted", "patent issued",
+        "patent approved", "patent allowance",
+        "patent allowed", "exclusive patent",
+        "patent protection", "breakthrough technology",
+        "technology breakthrough", "successful demonstration",
+        "commercial launch", "product launch",
+        "first commercial sale", "market launch",
+        "new product", "new platform",
         "production milestone",
     ],
 
     "투자·자금·기업 이벤트": [
-        "strategic investment",
-        "strategic investor",
-        "non-dilutive funding",
-        "government grant",
-        "research grant",
-        "milestone payment",
-        "upfront payment",
-        "investment agreement",
-        "joint venture",
-        "spin-off",
-        "asset acquisition",
-        "debt restructuring",
-        "debt elimination",
-        "secured financing",
+        "strategic investment", "strategic investor",
+        "non-dilutive funding", "government grant",
+        "research grant", "milestone payment",
+        "upfront payment", "investment agreement",
+        "joint venture", "spin-off",
+        "debt restructuring", "debt elimination",
         "funding secured",
     ],
 }
 
-# 임상 단계만 언급된 경우는 단독 호재로 취급하지 않음.
-# 아래 표현이 함께 발견되면 촉매로 인정.
 CLINICAL_CONFIRMATION = [
-    "positive",
-    "success",
-    "successful",
-    "met primary",
-    "met the primary",
-    "met secondary",
-    "statistically significant",
-    "topline",
-    "top-line",
-    "efficacy",
-    "first patient",
-    "enrollment completed",
-    "completed enrollment",
-    "dosing initiated",
-    "interim results",
-    "interim analysis",
-    "data readout",
-    "initiated phase",
+    "positive", "success", "successful",
+    "met primary", "met the primary",
+    "met secondary", "statistically significant",
+    "topline", "top-line", "efficacy",
+    "first patient", "enrollment completed",
+    "completed enrollment", "dosing initiated",
+    "interim results", "interim analysis",
+    "data readout", "initiated phase",
 ]
-
-# =========================================================
-# 부정적 결과 별도 표시
-# =========================================================
 
 NEGATIVE = {
     "임상 실패·부정 결과": [
@@ -259,148 +179,83 @@ NEGATIVE = {
         "did not meet the primary endpoint",
         "missed primary endpoint",
         "clinical trial failure",
-        "negative topline",
-        "negative top-line",
+        "negative topline", "negative top-line",
         "negative clinical results",
-        "negative clinical data",
-        "trial failed",
-        "study failed",
-        "clinical hold",
-        "partial clinical hold",
-        "full clinical hold",
-        "safety concerns",
-        "adverse events",
+        "negative clinical data", "trial failed",
+        "study failed", "clinical hold",
+        "partial clinical hold", "full clinical hold",
+        "safety concerns", "adverse events",
         "discontinued development",
-        "program discontinued",
     ],
 
     "FDA 거절·규제 문제": [
-        "FDA rejection",
-        "FDA rejects",
-        "complete response letter",
-        "CRL",
-        "clinical hold",
-        "FDA warning letter",
-        "application rejected",
-        "not approved",
-        "approval delayed",
+        "FDA rejection", "FDA rejects",
+        "complete response letter", "CRL",
+        "FDA warning letter", "application rejected",
+        "not approved", "approval delayed",
         "regulatory setback",
     ],
 
     "계약·거래 취소": [
-        "agreement terminated",
-        "terminated agreement",
-        "deal terminated",
-        "transaction terminated",
-        "acquisition terminated",
-        "merger terminated",
-        "partnership terminated",
-        "contract cancelled",
-        "contract canceled",
-        "withdraws guidance",
+        "agreement terminated", "terminated agreement",
+        "deal terminated", "transaction terminated",
+        "acquisition terminated", "merger terminated",
+        "partnership terminated", "contract cancelled",
+        "contract canceled", "withdraws guidance",
     ],
 }
 
-# =========================================================
-# 워런트·전환사채 등 위험 정보
-# =========================================================
-
 RISK = {
     "워런트": [
-        "warrant",
-        "common warrant",
-        "pre-funded warrant",
-        "warrant exercise",
-        "warrant inducement",
+        "warrant", "common warrant", "pre-funded warrant",
+        "warrant exercise", "warrant inducement",
         "cashless exercise",
     ],
 
     "전환사채": [
-        "convertible note",
-        "convertible notes",
-        "convertible debt",
-        "convertible senior notes",
-        "conversion price",
-        "convertible debenture",
+        "convertible note", "convertible notes",
+        "convertible debt", "convertible senior notes",
+        "conversion price", "convertible debenture",
     ],
 
     "유상증자·공모": [
-        "public offering",
-        "registered direct offering",
-        "private placement",
-        "underwritten offering",
-        "share offering",
-        "follow-on offering",
+        "public offering", "registered direct offering",
+        "private placement", "underwritten offering",
+        "share offering", "follow-on offering",
         "offering price",
     ],
 
     "주식 희석": [
-        "dilution",
-        "dilutive",
-        "issuance of shares",
-        "additional shares",
-        "potential shares",
+        "dilution", "dilutive", "issuance of shares",
+        "additional shares", "potential shares",
         "common stock issuance",
     ],
 
     "ATM": [
-        "at-the-market",
-        "at the market offering",
-        "ATM offering",
-        "equity distribution agreement",
+        "at-the-market", "at the market offering",
+        "ATM offering", "equity distribution agreement",
     ],
 
     "재판매 등록": [
-        "resale registration",
-        "selling shareholders",
-        "registration statement",
-        "selling stockholders",
+        "resale registration", "selling shareholders",
+        "registration statement", "selling stockholders",
     ],
 
     "역분할": [
-        "reverse stock split",
-        "reverse split",
+        "reverse stock split", "reverse split",
         "share consolidation",
     ],
 
     "재무 위험": [
-        "going concern",
-        "substantial doubt",
-        "default",
-        "debt restructuring",
-        "liquidity concerns",
-        "insufficient cash",
+        "going concern", "substantial doubt",
+        "default", "debt restructuring",
+        "liquidity concerns", "insufficient cash",
     ],
 }
 
-IGNORED = {
-    "USA", "CEO", "FDA", "SEC", "IPO", "LLC",
-    "INC", "PLC", "NYSE", "NASDAQ", "THE",
-    "FOR", "AND", "WITH", "FROM", "NEW",
-    "ALL", "NOW", "ARE", "HAS", "WAS",
-    "CAN", "OUR", "ITS", "YOU", "OUT",
-    "API", "USD", "EUR", "AI", "TV",
-    "NEWS", "EPS", "CFO", "COO", "CTO",
-    "PHASE", "NDA", "BLA", "PDUFA",
-}
-
-EXCHANGE_RE = re.compile(
-    r"\b(?:NASDAQ|NYSE(?:\s+AMERICAN|\s+MKT)?|"
-    r"AMEX|OTCQB|OTCQX|OTC(?:\s+PINK)?)"
-    r"\s*[:\-]\s*\$?([A-Z]{1,5})\b",
-    re.I,
-)
-
-DOLLAR_RE = re.compile(r"\$([A-Z]{1,5})\b")
-PAREN_RE = re.compile(r"\(([A-Z]{1,5})\)")
-CIK_RE = re.compile(
-    r"/Archives/edgar/data/(\d{1,10})/",
-    re.I,
-)
-
-# =========================================================
-# 기본 통신 및 파일 함수
-# =========================================================
+# =====================================================
+# HTTP / FILES
+# =====================================================
 
 def fetch(url, headers=None, timeout=25):
     h = {
@@ -411,9 +266,9 @@ def fetch(url, headers=None, timeout=25):
     if headers:
         h.update(headers)
 
-    req = urllib.request.Request(url, headers=h)
+    request = urllib.request.Request(url, headers=h)
 
-    with urllib.request.urlopen(req, timeout=timeout) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:
         return response.read()
 
 
@@ -437,13 +292,13 @@ def send(message):
         "disable_web_page_preview": "true",
     }).encode()
 
-    req = urllib.request.Request(
+    request = urllib.request.Request(
         f"https://api.telegram.org/bot{TOKEN}/sendMessage",
         data=data,
     )
 
     result = json.loads(
-        urllib.request.urlopen(req, timeout=25).read()
+        urllib.request.urlopen(request, timeout=25).read()
     )
 
     if not result.get("ok"):
@@ -452,9 +307,9 @@ def send(message):
     print("Telegram sent")
 
 
-# =========================================================
-# 텍스트 정리 및 RSS 파싱
-# =========================================================
+# =====================================================
+# TEXT / RSS
+# =====================================================
 
 def clean(value):
     value = re.sub(
@@ -490,14 +345,10 @@ def read_feed(url):
             continue
 
         title = clean(tag_text(element, "title"))
-
         desc = clean(tag_text(element, "description"))
 
         if not desc:
             desc = clean(tag_text(element, "summary"))
-
-        if not desc:
-            desc = clean(tag_text(element, "content"))
 
         link = ""
 
@@ -529,36 +380,56 @@ def read_feed(url):
     return items
 
 
-# =========================================================
-# SEC 기업 데이터베이스
-# =========================================================
+# =====================================================
+# SEC COMPANY DATABASE
+# =====================================================
+
+def normalize_cik(value):
+    digits = re.sub(r"\D", "", str(value or ""))
+
+    if not digits:
+        return ""
+
+    return digits.lstrip("0") or "0"
+
 
 def get_sec_maps():
     try:
-        data = json.loads(
-            fetch(
-                "https://www.sec.gov/files/company_tickers.json"
-            )
+        raw = fetch(
+            "https://www.sec.gov/files/company_tickers.json"
         )
+
+        data = json.loads(raw)
 
         cik_map = {}
         name_map = {}
 
         for company in data.values():
-            ticker = company.get("ticker", "").upper()
-            name = company.get("title", "").upper()
-            cik = str(company.get("cik_str", ""))
+            ticker = str(
+                company.get("ticker", "")
+            ).upper().strip()
+
+            name = str(
+                company.get("title", "")
+            ).upper().strip()
+
+            cik = normalize_cik(
+                company.get("cik_str", "")
+            )
 
             if not ticker:
                 continue
 
             if cik:
-                cik_map[cik.lstrip("0")] = ticker
+                cik_map[cik] = ticker
 
             if name:
                 name_map[name] = ticker
 
-        print("SEC company database:", len(cik_map))
+        print(
+            "SEC company database:",
+            len(cik_map),
+        )
 
         return cik_map, name_map
 
@@ -567,12 +438,16 @@ def get_sec_maps():
         return {}, {}
 
 
-def get_sec_ticker_from_cik(cik, cik_map):
-    cik = str(cik).lstrip("0")
+def get_ticker_by_cik(cik, cik_map):
+    cik = normalize_cik(cik)
+
+    if not cik:
+        return None
 
     if cik in cik_map:
         return cik_map[cik]
 
+    # SEC submissions fallback
     try:
         cik10 = cik.zfill(10)
 
@@ -586,125 +461,113 @@ def get_sec_ticker_from_cik(cik, cik_map):
         tickers = data.get("tickers", [])
 
         if tickers:
-            ticker = tickers[0].upper()
+            ticker = str(tickers[0]).upper()
             cik_map[cik] = ticker
 
-            print("SEC CIK ticker found:", cik, ticker)
+            print(
+                "CIK lookup success:",
+                cik,
+                ticker,
+            )
 
             return ticker
 
     except Exception as e:
-        print("SEC CIK lookup error:", cik, repr(e))
+        print(
+            "CIK lookup error:",
+            cik,
+            repr(e),
+        )
 
     return None
 
 
-# =========================================================
-# SEC 공시 본문 가져오기
-# =========================================================
+# =====================================================
+# TICKER DETECTION
+# =====================================================
 
-def get_sec_filing_text(link):
-    if not link or "sec.gov" not in link.lower():
-        return ""
+CIK_TITLE_RE = re.compile(
+    r"\((\d{6,10})\)\s*\(Filer\)",
+    re.I,
+)
 
-    try:
-        match = CIK_RE.search(link)
+CIK_ANY_RE = re.compile(
+    r"\bCIK\s*[:#]?\s*(\d{6,10})\b",
+    re.I,
+)
 
-        if not match:
-            return ""
+CIK_URL_RE = re.compile(
+    r"/Archives/edgar/data/(\d{1,10})/",
+    re.I,
+)
 
-        cik = match.group(1).lstrip("0")
+EXCHANGE_RE = re.compile(
+    r"\b(?:NASDAQ|NYSE(?:\s+AMERICAN|\s+MKT)?|"
+    r"AMEX|OTCQB|OTCQX|OTC(?:\s+PINK)?)"
+    r"\s*[:\-]\s*\$?([A-Z]{1,5})\b",
+    re.I,
+)
 
-        path = urllib.parse.urlparse(link).path
-        parts = path.strip("/").split("/")
+DOLLAR_RE = re.compile(r"\$([A-Z]{1,5})\b")
 
-        if len(parts) < 5:
-            return ""
-
-        accession = parts[4].replace("-", "")
-
-        index_url = (
-            "https://www.sec.gov/Archives/edgar/data/"
-            f"{cik}/{accession}/index.json"
-        )
-
-        index_data = json.loads(fetch(index_url))
-
-        files = index_data.get("directory", {}).get(
-            "item", []
-        )
-
-        candidates = []
-
-        for file_info in files:
-            name = file_info.get("name", "")
-
-            if (
-                name.lower().endswith((".htm", ".html"))
-                and "index" not in name.lower()
-                and not name.lower().startswith("r")
-            ):
-                candidates.append(name)
-
-        if not candidates:
-            return ""
-
-        document = candidates[0]
-
-        document_url = (
-            "https://www.sec.gov/Archives/edgar/data/"
-            f"{cik}/{accession}/{document}"
-        )
-
-        raw = fetch(
-            document_url,
-            timeout=20,
-        ).decode("utf-8", errors="ignore")
-
-        text = clean(raw)
-
-        print("SEC filing body fetched:", document)
-
-        return text[:200000]
-
-    except Exception as e:
-        print("SEC filing body error:", repr(e))
-        return ""
-
-
-# =========================================================
-# 티커 추출
-# =========================================================
 
 def normalize_company_text(text):
-    text = re.sub(r"[^A-Z0-9 ]", " ", text.upper())
+    text = re.sub(
+        r"[^A-Z0-9 ]",
+        " ",
+        text.upper(),
+    )
+
     return re.sub(r"\s+", " ", text).strip()
 
 
 def find_ticker(item, cik_map, name_map):
-    text = (
-        item.get("title", "")
-        + " "
-        + item.get("desc", "")
-    )
-
+    title = item.get("title", "")
+    text = title + " " + item.get("desc", "")
     link = item.get("link", "")
-    item_id = item.get("id", "")
 
-    # 1. SEC CIK로 티커 확인
-    for source in (link, item_id):
-        cik_match = CIK_RE.search(source)
+    # 1. SEC 공시 제목의 CIK 번호
+    match = CIK_TITLE_RE.search(title)
 
-        if cik_match:
-            ticker = get_sec_ticker_from_cik(
-                cik_match.group(1),
-                cik_map,
+    if match:
+        ticker = get_ticker_by_cik(
+            match.group(1),
+            cik_map,
+        )
+
+        if ticker:
+            print(
+                "Ticker found from SEC title:",
+                ticker,
             )
 
-            if ticker:
-                return ticker
+            return ticker
 
-    # 2. 거래소 표기
+    # 2. CIK 표기
+    match = CIK_ANY_RE.search(text)
+
+    if match:
+        ticker = get_ticker_by_cik(
+            match.group(1),
+            cik_map,
+        )
+
+        if ticker:
+            return ticker
+
+    # 3. SEC 링크의 CIK
+    match = CIK_URL_RE.search(link)
+
+    if match:
+        ticker = get_ticker_by_cik(
+            match.group(1),
+            cik_map,
+        )
+
+        if ticker:
+            return ticker
+
+    # 4. 거래소가 명시된 티커
     match = EXCHANGE_RE.search(text)
 
     if match:
@@ -713,21 +576,14 @@ def find_ticker(item, cik_map, name_map):
         if ticker not in IGNORED:
             return ticker
 
-    # 3. $TICKER 표기
+    # 5. $TICKER 표기
     for ticker in DOLLAR_RE.findall(text):
         ticker = ticker.upper()
 
         if ticker not in IGNORED:
             return ticker
 
-    # 4. (TICKER) 표기
-    for ticker in PAREN_RE.findall(text):
-        ticker = ticker.upper()
-
-        if ticker not in IGNORED:
-            return ticker
-
-    # 5. SEC 기업명과 뉴스 본문 비교
+    # 6. SEC 기업명 대조
     normalized = normalize_company_text(text)
 
     for name in sorted(
@@ -752,9 +608,79 @@ def find_ticker(item, cik_map, name_map):
     return None
 
 
-# =========================================================
-# 촉매 및 위험 요소 분석
-# =========================================================
+# =====================================================
+# SEC FILING BODY
+# =====================================================
+
+def get_sec_filing_text(link):
+    if not link or "sec.gov" not in link.lower():
+        return ""
+
+    try:
+        match = CIK_URL_RE.search(link)
+
+        if not match:
+            return ""
+
+        cik = normalize_cik(match.group(1))
+        path = urllib.parse.urlparse(link).path
+        parts = path.strip("/").split("/")
+
+        if len(parts) < 5:
+            return ""
+
+        accession = parts[4].replace("-", "")
+
+        index_url = (
+            "https://www.sec.gov/Archives/edgar/data/"
+            f"{cik}/{accession}/index.json"
+        )
+
+        index_data = json.loads(fetch(index_url))
+
+        files = index_data.get(
+            "directory", {}
+        ).get("item", [])
+
+        candidates = []
+
+        for item in files:
+            name = item.get("name", "")
+
+            if (
+                name.lower().endswith((".htm", ".html"))
+                and "index" not in name.lower()
+                and not name.lower().startswith("r")
+            ):
+                candidates.append(name)
+
+        if not candidates:
+            return ""
+
+        document = candidates[0]
+
+        document_url = (
+            "https://www.sec.gov/Archives/edgar/data/"
+            f"{cik}/{accession}/{document}"
+        )
+
+        raw = fetch(document_url).decode(
+            "utf-8",
+            errors="ignore",
+        )
+
+        print("SEC filing body fetched:", document)
+
+        return clean(raw)[:200000]
+
+    except Exception as e:
+        print("SEC filing body error:", repr(e))
+        return ""
+
+
+# =====================================================
+# CATALYST / RISK ANALYSIS
+# =====================================================
 
 def find_matches(text, dictionary):
     lower = text.lower()
@@ -772,104 +698,98 @@ def find_matches(text, dictionary):
     return result
 
 
-def analyze_catalysts(text):
-    matches = find_matches(text, CATALYSTS)
-
+def analyze_text(text):
+    catalysts = find_matches(text, CATALYSTS)
     negative = find_matches(text, NEGATIVE)
-
     risks = find_matches(text, RISK)
 
-    clinical_terms = matches.get(
+    clinical_terms = catalysts.get(
         "임상 단계·진행",
         [],
     )
-
-    other_catalysts = {
-        key: value
-        for key, value in matches.items()
-        if key != "임상 단계·진행"
-    }
 
     clinical_confirmation = [
         word for word in CLINICAL_CONFIRMATION
         if word.lower() in text.lower()
     ]
 
-    # 임상 단계만 언급된 기사는 단독 촉매로 확정하지 않음.
+    other_catalysts = {
+        key: value
+        for key, value in catalysts.items()
+        if key != "임상 단계·진행"
+    }
+
     clinical_trigger = (
         bool(clinical_terms)
         and bool(clinical_confirmation)
     )
 
-    triggered = bool(other_catalysts) or clinical_trigger
+    triggered = (
+        bool(other_catalysts)
+        or clinical_trigger
+    )
 
     return {
         "triggered": triggered,
-        "catalysts": matches,
+        "catalysts": catalysts,
         "negative": negative,
         "risks": risks,
-        "clinical_confirmation": clinical_confirmation,
     }
 
 
 def format_analysis(info):
-    lines = []
+    lines = ["【급등 촉매】"]
 
     catalysts = info.get("catalysts", {})
-
-    lines.append("【급등 촉매 키워드】")
 
     if catalysts:
         for category, words in catalysts.items():
             lines.append(
-                f"- {category}: {', '.join(words[:8])}"
+                f"- {category}: {', '.join(words[:6])}"
             )
     else:
-        lines.append("- 확인된 촉매 없음")
+        lines.append("- 촉매 키워드 미발견")
+
+    lines.append("\n【부정적 결과】")
 
     negative = info.get("negative", {})
-
-    lines.append("\n【부정적 결과·주의 사항】")
 
     if negative:
         for category, words in negative.items():
             lines.append(
-                f"- {category}: {', '.join(words[:8])}"
+                f"- {category}: {', '.join(words[:6])}"
             )
     else:
-        lines.append("- 수집 문서에서 부정 키워드 미발견")
+        lines.append("- 부정 키워드 미발견")
+
+    lines.append("\n【워런트·희석 등 위험 정보】")
 
     risks = info.get("risks", {})
-
-    lines.append("\n【기업 위험 정보】")
 
     if risks:
         for category, words in risks.items():
             lines.append(
-                f"- {category}: {', '.join(words[:8])}"
+                f"- {category}: {', '.join(words[:6])}"
             )
     else:
-        lines.append(
-            "- 관련 키워드 미발견 "
-            "(위험 요소가 없다는 뜻은 아님)"
-        )
+        lines.append("- 관련 키워드 미발견 (위험이 없다는 뜻은 아님)")
 
     return "\n".join(lines)
 
 
-# =========================================================
-# 뉴스 수집 및 감시 종목 등록
-# =========================================================
+# =====================================================
+# NEWS COLLECTION
+# =====================================================
 
 def get_article(link):
     if not link:
         return ""
 
     try:
-        raw = fetch(
-            link,
-            timeout=20,
-        ).decode("utf-8", errors="ignore")
+        raw = fetch(link, timeout=20).decode(
+            "utf-8",
+            errors="ignore",
+        )
 
         return clean(raw)[:150000]
 
@@ -894,43 +814,34 @@ def collect_news(seen, watchlist, cik_map, name_map):
             continue
 
         for item in items:
-            item_id = item["id"]
+            item_id = item.get("id", "")
 
             if not item_id or item_id in seen:
                 continue
 
-            text = (
-                item.get("title", "")
-                + " "
-                + item.get("desc", "")
-            )
+            title = item.get("title", "")
+            desc = item.get("desc", "")
+            link = item.get("link", "")
 
-            is_sec = "sec.gov" in item.get(
-                "link", ""
-            ).lower()
+            is_sec = "sec.gov" in link.lower()
 
             article = ""
 
-            # SEC 공시는 공시 본문까지 가져온다.
             if is_sec:
-                article = get_sec_filing_text(
-                    item.get("link", "")
-                )
+                article = get_sec_filing_text(link)
 
-            # 일반 뉴스는 본문까지 확인한다.
-            if not article and item.get("link"):
-                article = get_article(
-                    item.get("link", "")
-                )
+            if not article and link:
+                article = get_article(link)
 
-            text += " " + article
+            full_text = (
+                title + " " + desc + " " + article
+            )
 
             ticker = find_ticker(
                 {
-                    "title": item.get("title", ""),
-                    "desc": text,
-                    "link": item.get("link", ""),
-                    "id": item_id,
+                    "title": title,
+                    "desc": full_text,
+                    "link": link,
                 },
                 cik_map,
                 name_map,
@@ -939,28 +850,27 @@ def collect_news(seen, watchlist, cik_map, name_map):
             if not ticker:
                 print(
                     "Ticker not found:",
-                    item.get("title", "")[:150],
+                    title[:150],
                 )
 
-                # 티커를 못 찾은 뉴스는 다음 실행 때 재검사.
+                # 티커 미발견 기사는 다시 검사할 수 있도록 유지
                 continue
 
-            analysis = analyze_catalysts(text)
+            analysis = analyze_text(full_text)
 
-            # 촉매가 없는 뉴스는 감시 종목으로 등록하지 않는다.
             if not analysis["triggered"]:
                 print(
                     "No catalyst:",
                     ticker,
-                    item.get("title", "")[:120],
+                    title[:120],
                 )
 
                 seen.add(item_id)
                 continue
 
             watchlist[ticker] = {
-                "title": item.get("title", ""),
-                "link": item.get("link", ""),
+                "title": title,
+                "link": link,
                 "catalysts": analysis["catalysts"],
                 "negative": analysis["negative"],
                 "risks": analysis["risks"],
@@ -972,10 +882,8 @@ def collect_news(seen, watchlist, cik_map, name_map):
             seen.add(item_id)
 
             print(
-                "Added:",
+                "Added to watchlist:",
                 ticker,
-                "Catalysts:",
-                list(analysis["catalysts"].keys()),
             )
 
             if analysis["risks"]:
@@ -993,13 +901,13 @@ def collect_news(seen, watchlist, cik_map, name_map):
                 )
 
 
-# =========================================================
-# Alpaca 거래량 데이터
-# =========================================================
+# =====================================================
+# ALPACA BARS
+# =====================================================
 
 def get_bars(ticker):
     end = datetime.now(timezone.utc)
-    start = end - timedelta(minutes=180)
+    start = end - timedelta(minutes=240)
 
     params = urllib.parse.urlencode({
         "timeframe": "1Min",
@@ -1041,9 +949,9 @@ def get_bars(ticker):
     return completed
 
 
-# =========================================================
-# 가격 분석
-# =========================================================
+# =====================================================
+# PRICE ANALYSIS
+# =====================================================
 
 def ema(values, period):
     if len(values) < period:
@@ -1065,31 +973,38 @@ def price_analysis(bars):
     if not bars:
         return None
 
-    closes = [float(b["c"]) for b in bars]
     recent = bars[-30:]
+
+    closes = [
+        float(bar["c"])
+        for bar in bars
+    ]
 
     price = closes[-1]
 
-    recent_high = max(
-        float(b["h"]) for b in recent
+    high = max(
+        float(bar["h"])
+        for bar in recent
     )
 
-    recent_low = min(
-        float(b["l"]) for b in recent
+    low = min(
+        float(bar["l"])
+        for bar in recent
     )
 
     total_volume = sum(
-        float(b["v"]) for b in recent
+        float(bar["v"])
+        for bar in recent
     )
 
     if total_volume > 0:
         vwap = sum(
             (
-                float(b["h"])
-                + float(b["l"])
-                + float(b["c"])
-            ) / 3 * float(b["v"])
-            for b in recent
+                float(bar["h"])
+                + float(bar["l"])
+                + float(bar["c"])
+            ) / 3 * float(bar["v"])
+            for bar in recent
         ) / total_volume
     else:
         vwap = price
@@ -1097,24 +1012,15 @@ def price_analysis(bars):
     ema9 = ema(closes[-30:], 9)
     ema20 = ema(closes[-40:], 20)
 
-    support = max(
-        recent_low,
-        min(
-            vwap,
-            ema9 if ema9 else vwap,
+    support = min(
+        price,
+        max(
+            low,
+            min(vwap, ema9 if ema9 else vwap),
         ),
     )
 
-    resistance = recent_high
-
-    entry_low = min(support, price) * 0.995
-    entry_high = max(support, price) * 1.005
-
-    breakout = resistance * 1.005
-    stop = support * 0.98
-
-    target1 = resistance * 1.03
-    target2 = resistance * 1.07
+    resistance = high
 
     return {
         "price": price,
@@ -1123,18 +1029,18 @@ def price_analysis(bars):
         "ema20": ema20,
         "support": support,
         "resistance": resistance,
-        "entry_low": entry_low,
-        "entry_high": entry_high,
-        "breakout": breakout,
-        "stop": stop,
-        "target1": target1,
-        "target2": target2,
+        "entry_low": min(support, price) * 0.995,
+        "entry_high": max(support, price) * 1.005,
+        "breakout": resistance * 1.005,
+        "stop": support * 0.98,
+        "target1": resistance * 1.03,
+        "target2": resistance * 1.07,
     }
 
 
-# =========================================================
-# 거래량 급증 감지 및 텔레그램 알림
-# =========================================================
+# =====================================================
+# VOLUME SCAN
+# =====================================================
 
 def scan_ticker(ticker, info, alerts):
     try:
@@ -1146,30 +1052,35 @@ def scan_ticker(ticker, info, alerts):
             len(bars),
         )
 
-        if len(bars) < AVERAGE_BARS + 1:
-            print("Not enough bars:", ticker)
+        if len(bars) < MIN_BARS + 1:
+            print(
+                "Not enough bars, keep watching:",
+                ticker,
+            )
             return
 
-        first = max(
-            AVERAGE_BARS,
-            len(bars) - RECENT_BARS,
-        )
+        price_info = price_analysis(bars)
 
-        analysis = price_analysis(bars)
-
-        if not analysis:
+        if not price_info:
             return
 
-        for i in range(first, len(bars)):
+        # 20개가 없어도 확보된 과거 봉으로 평균 계산
+        for i in range(
+            max(1, len(bars) - RECENT_BARS),
+            len(bars),
+        ):
             current = bars[i]
 
             previous = bars[
-                i - AVERAGE_BARS:i
+                max(0, i - AVERAGE_BARS):i
             ]
 
+            if len(previous) < MIN_BARS:
+                continue
+
             volumes = [
-                float(b.get("v", 0))
-                for b in previous
+                float(bar.get("v", 0))
+                for bar in previous
             ]
 
             average = sum(volumes) / len(volumes)
@@ -1178,14 +1089,14 @@ def scan_ticker(ticker, info, alerts):
                 current.get("v", 0)
             )
 
-            bar_price = float(
+            price = float(
                 current.get("c", 0)
             )
 
             if average <= 0:
                 continue
 
-            if not MIN_PRICE <= bar_price <= MAX_PRICE:
+            if not MIN_PRICE <= price <= MAX_PRICE:
                 continue
 
             ratio = volume / average
@@ -1213,50 +1124,44 @@ def scan_ticker(ticker, info, alerts):
             message = (
                 f"{signal}\n"
                 f"종목: {ticker}\n"
-                f"현재 가격: ${bar_price:.4f}\n"
+                f"현재 가격: ${price:.4f}\n"
                 f"거래량: {ratio:.2f}배\n"
                 f"1분 거래량: {volume:,.0f}주\n"
-                f"직전 평균: {average:,.0f}주\n"
+                f"비교 평균: {average:,.0f}주\n"
                 f"봉 시간 UTC: {bar_time}\n\n"
-                f"【뉴스 및 공시】\n"
+                f"【뉴스·공시】\n"
                 f"{info.get('title', '정보 없음')}\n"
             )
 
             if info.get("link"):
                 message += info["link"] + "\n"
 
-            analysis_info = {
+            message += "\n"
+
+            message += format_analysis({
                 "catalysts": info.get("catalysts", {}),
                 "negative": info.get("negative", {}),
                 "risks": info.get("risks", {}),
-            }
-
-            message += "\n\n"
-            message += format_analysis(
-                analysis_info
-            )
+            })
 
             message += (
                 "\n\n【가격 분석 참고】\n"
                 f"매수 관심 구간: "
-                f"${analysis['entry_low']:.3f}"
-                f" ~ ${analysis['entry_high']:.3f}\n"
+                f"${price_info['entry_low']:.3f}"
+                f" ~ ${price_info['entry_high']:.3f}\n"
                 f"돌파 확인 가격: "
-                f"${analysis['breakout']:.3f}\n"
+                f"${price_info['breakout']:.3f}\n"
                 f"최근 저항: "
-                f"${analysis['resistance']:.3f}\n"
+                f"${price_info['resistance']:.3f}\n"
                 f"손절 참고: "
-                f"${analysis['stop']:.3f}\n"
+                f"${price_info['stop']:.3f}\n"
                 f"목표 참고 1차: "
-                f"${analysis['target1']:.3f}\n"
+                f"${price_info['target1']:.3f}\n"
                 f"목표 참고 2차: "
-                f"${analysis['target2']:.3f}\n"
-                f"VWAP: ${analysis['vwap']:.3f}\n"
-            )
-
-            message += (
-                "\n※ 가격 구간은 최근 분봉 기반 참고치이며 "
-                "미래 가격이나 실제 지지·저항을 보장하지 않음.\n"
+                f"${price_info['target2']:.3f}\n"
+                f"VWAP: ${price_info['vwap']:.3f}\n\n"
+                "※ 가격은 최근 분봉 기준 참고치이며 "
+                "매매 결과를 보장하지 않음.\n"
                 "※ 거래량은 Alpaca IEX 데이터 기준."
             )
 
@@ -1278,14 +1183,20 @@ def scan_ticker(ticker, info, alerts):
         )
 
 
-# =========================================================
-# 메인 실행
-# =========================================================
+# =====================================================
+# MAIN
+# =====================================================
 
 def main():
-    seen = set(
-        load_json(SEEN_FILE, [])
+    seen_data = load_json(
+        SEEN_FILE,
+        [],
     )
+
+    if isinstance(seen_data, list):
+        seen = set(seen_data)
+    else:
+        seen = set()
 
     watchlist = load_json(
         WATCH_FILE,
@@ -1313,6 +1224,7 @@ def main():
         len(watchlist),
     )
 
+    # 거래량 데이터가 부족해도 watchlist에서 제거하지 않음
     for ticker, info in list(watchlist.items()):
         scan_ticker(
             ticker,
