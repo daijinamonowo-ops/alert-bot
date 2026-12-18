@@ -1,18 +1,1067 @@
 {
-  "RSVR": {
-    "title": "RSVR STOCKHOLDER ALERT: Levi & Korsinsky, LLP Notifies Stockholders of an Investigation into the Sale of Reservoir Media, Inc. (RSVR)",
-    "link": "https://www.prnewswire.com/news-releases/rsvr-stockholder-alert-levi--korsinsky-llp-notifies-stockholders-of-an-investigation-into-the-sale-of-reservoir-media-inc-rsvr-302971988.html",
-    "good": [
-      "acquisition"
+  "ABOS": {
+    "added_at": "2026-12-18T22:18:48.825020+00:00",
+    "catalysts": [
+      "임상시험 결과 발표",
+      "임상 2상 관련 발표",
+      "역분할 발표",
+      "상장 유지 위험",
+      "임상 실패·임상 중단"
     ],
-    "bad": []
+    "company": "Acumen Pharmaceuticals, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1576885/000162828026080412/0001628280-26-080412-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Acumen Pharmaceuticals, Inc. (0001576885) (Filer)"
+  },
+  "AHR": {
+    "added_at": "2026-12-18T22:18:50.804792+00:00",
+    "catalysts": [
+      "인수·합병"
+    ],
+    "company": "American Healthcare REIT, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1632970/000119312526503284/0001193125-26-503284-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - American Healthcare REIT, Inc. (0001632970) (Filer)"
+  },
+  "APCX": {
+    "added_at": "2026-12-18T22:17:01.644665+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "Going Concern·채무불이행"
+    ],
+    "company": "AppTech Payments Corp.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1070050/000168316826009673/0001683168-26-009673-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - AppTech Payments Corp. (0001070050) (Filer)"
+  },
+  "APCXW": {
+    "added_at": "2026-12-18T22:17:02.593205+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "Going Concern·채무불이행"
+    ],
+    "company": "AppTech Payments Corp.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1070050/000168316826009673/0001683168-26-009673-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - AppTech Payments Corp. (0001070050) (Filer)"
+  },
+  "APVO": {
+    "added_at": "2026-12-18T22:16:53.261564+00:00",
+    "catalysts": [
+      "Orphan Drug 지정",
+      "신규 고객·프로젝트 선정",
+      "전략적 파트너십",
+      "역분할 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Aptevo Therapeutics Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1671584/000119312526503402/0001193125-26-503402-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Aptevo Therapeutics Inc. (0001671584) (Filer)"
+  },
+  "ASTI": {
+    "added_at": "2026-12-18T22:18:18.762653+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Ascent Solar Technologies, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1350102/000107997326001639/0001079973-26-001639-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Ascent Solar Technologies, Inc. (0001350102) (Filer)"
+  },
+  "ATER": {
+    "added_at": "2026-12-18T22:17:27.136382+00:00",
+    "catalysts": [
+      "상장 유지 위험"
+    ],
+    "company": "Aterian, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1757715/000143774926040313/0001437749-26-040313-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Aterian, Inc. (0001757715) (Filer)"
+  },
+  "BETR": {
+    "added_at": "2026-12-18T22:17:41.307779+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "전략적 투자",
+      "전략적 파트너십",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Better Home & Finance Holding Co",
+    "link": "https://www.sec.gov/Archives/edgar/data/1835856/000162828026080461/0001628280-26-080461-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Better Home & Finance Holding Co (0001835856) (Filer)"
+  },
+  "BETRW": {
+    "added_at": "2026-12-18T22:17:42.254007+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "전략적 투자",
+      "전략적 파트너십",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Better Home & Finance Holding Co",
+    "link": "https://www.sec.gov/Archives/edgar/data/1835856/000162828026080461/0001628280-26-080461-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Better Home & Finance Holding Co (0001835856) (Filer)"
+  },
+  "BYNO": {
+    "added_at": "2026-12-18T22:18:26.573641+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "공모·유상증자 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "byNordic Acquisition Corp",
+    "link": "https://www.sec.gov/Archives/edgar/data/1801417/000121390026130937/0001213900-26-130937-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - byNordic Acquisition Corp (0001801417) (Filer)"
+  },
+  "BYNOU": {
+    "added_at": "2026-12-18T22:18:27.538796+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "공모·유상증자 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "byNordic Acquisition Corp",
+    "link": "https://www.sec.gov/Archives/edgar/data/1801417/000121390026130937/0001213900-26-130937-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - byNordic Acquisition Corp (0001801417) (Filer)"
+  },
+  "BYNOW": {
+    "added_at": "2026-12-18T22:18:28.482766+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "공모·유상증자 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "byNordic Acquisition Corp",
+    "link": "https://www.sec.gov/Archives/edgar/data/1801417/000121390026130937/0001213900-26-130937-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - byNordic Acquisition Corp (0001801417) (Filer)"
+  },
+  "CAPS": {
+    "added_at": "2026-12-18T22:16:03.260926+00:00",
+    "catalysts": [
+      "인수·합병",
+      "기술 상용화·제품 출시·양산",
+      "신규 사업·상업 생산"
+    ],
+    "company": "Capstone Holding Corp.",
+    "link": "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html",
+    "source": "PR Newswire",
+    "title": "Luca Mining Clarifies Technical Disclosure Related to the Cozamin Mine"
+  },
+  "CFTR-PA": {
+    "added_at": "2026-12-18T22:17:16.899544+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약"
+    ],
+    "company": "Cantor Fitzgerald Income Trust, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1666244/000119312526503386/0001193125-26-503386-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Cantor Fitzgerald Income Trust, Inc. (0001666244) (Filer)"
+  },
+  "CLF": {
+    "added_at": "2026-12-18T22:18:08.440359+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약"
+    ],
+    "company": "CLEVELAND-CLIFFS INC.",
+    "link": "https://www.sec.gov/Archives/edgar/data/764065/000076406526000129/0000764065-26-000129-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - CLEVELAND-CLIFFS INC. (0000764065) (Filer)"
+  },
+  "CSPI": {
+    "added_at": "2026-12-18T22:16:49.203722+00:00",
+    "catalysts": [
+      "신규 고객·프로젝트 선정",
+      "기술 상용화·제품 출시·양산"
+    ],
+    "company": "CSP INC /MA/",
+    "link": "https://www.sec.gov/Archives/edgar/data/356037/000110465926139197/0001104659-26-139197-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - CSP INC /MA/ (0000356037) (Filer)"
+  },
+  "CTTH": {
+    "added_at": "2026-12-18T22:16:37.857400+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "공모·유상증자 발표",
+      "역분할 발표",
+      "상장 유지 위험",
+      "Going Concern·채무불이행"
+    ],
+    "company": "CTT PHARMACEUTICAL HOLDINGS, INC.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1035422/000147793226007634/0001477932-26-007634-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - CTT PHARMACEUTICAL HOLDINGS, INC. (0001035422) (Filer)"
+  },
+  "D": {
+    "added_at": "2026-12-18T22:18:40.838503+00:00",
+    "catalysts": [
+      "인수·합병"
+    ],
+    "company": "BlackRock HPS Credit Strategies Fund",
+    "link": "https://www.sec.gov/Archives/edgar/data/1752019/000119312526503296/0001193125-26-503296-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - BlackRock HPS Credit Strategies Fund (0001752019) (Filer)"
+  },
+  "DARE": {
+    "added_at": "2026-12-18T22:16:55.048896+00:00",
+    "catalysts": [
+      "역분할 발표",
+      "상장 유지 위험"
+    ],
+    "company": "Dare Bioscience, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1401914/000140191426000062/0001401914-26-000062-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Dare Bioscience, Inc. (0001401914) (Filer)"
   },
   "DIA": {
-    "title": "Wizstar AI Wins Bronze at the 2026 DIA, Advancing Global Collaboration in Digital Human Content Creation",
-    "link": "https://www.prnewswire.com/news-releases/wizstar-ai-wins-bronze-at-the-2026-dia-advancing-global-collaboration-in-digital-human-content-creation-302971807.html",
+    "bad": [],
     "good": [
       "collaboration"
     ],
-    "bad": []
+    "link": "https://www.prnewswire.com/news-releases/wizstar-ai-wins-bronze-at-the-2026-dia-advancing-global-collaboration-in-digital-human-content-creation-302971807.html",
+    "title": "Wizstar AI Wins Bronze at the 2026 DIA, Advancing Global Collaboration in Digital Human Content Creation"
+  },
+  "DRTTF": {
+    "added_at": "2026-12-18T22:16:15.115894+00:00",
+    "catalysts": [
+      "인수·합병"
+    ],
+    "company": "DIRTT ENVIRONMENTAL SOLUTIONS LTD",
+    "link": "https://www.sec.gov/Archives/edgar/data/1340476/000119312526503428/0001193125-26-503428-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - DIRTT ENVIRONMENTAL SOLUTIONS LTD (0001340476) (Filer)"
+  },
+  "DTST": {
+    "added_at": "2026-12-18T22:16:47.363333+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "신규 고객·프로젝트 선정",
+      "인수·합병",
+      "라이선스·독점 계약",
+      "공모·유상증자 발표",
+      "역분할 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Data Storage Corp",
+    "link": "https://www.sec.gov/Archives/edgar/data/1419951/000173112226001536/0001731122-26-001536-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Data Storage Corp (0001419951) (Filer)"
+  },
+  "DXLG": {
+    "added_at": "2026-12-18T22:17:54.259808+00:00",
+    "catalysts": [
+      "인수·합병",
+      "정부 보조금·지원금",
+      "역분할 발표"
+    ],
+    "company": "DESTINATION XL GROUP, INC.",
+    "link": "https://www.sec.gov/Archives/edgar/data/813298/000119312526503355/0001193125-26-503355-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - DESTINATION XL GROUP, INC. (0000813298) (Filer)"
+  },
+  "E": {
+    "added_at": "2026-12-18T22:18:05.038811+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약"
+    ],
+    "company": "Franklin BSP Real Estate Debt, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/2035428/000203542826000080/0002035428-26-000080-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Franklin BSP Real Estate Debt, Inc. (0002035428) (Filer)"
+  },
+  "FGC": {
+    "added_at": "2026-12-18T22:16:25.092700+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "Going Concern·채무불이행"
+    ],
+    "company": "FG Communities Holdings Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1591890/000149315226057489/0001493152-26-057489-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - FG Communities Holdings Inc. (0001591890) (Filer)"
+  },
+  "FGCPP": {
+    "added_at": "2026-12-18T22:16:26.046362+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "Going Concern·채무불이행"
+    ],
+    "company": "FG Communities Holdings Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1591890/000149315226057489/0001493152-26-057489-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - FG Communities Holdings Inc. (0001591890) (Filer)"
+  },
+  "FULC": {
+    "added_at": "2026-12-18T22:16:42.261788+00:00",
+    "catalysts": [
+      "임상시험 결과 발표",
+      "긍정적인 임상 결과",
+      "임상 1상 관련 발표",
+      "임상 2상 관련 발표",
+      "임상 3상 관련 발표",
+      "임상 개시·환자 등록",
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "바이아웃·매각·전략적 대안",
+      "기술 상용화·제품 출시·양산",
+      "전략적 파트너십",
+      "라이선스·독점 계약",
+      "신규 사업·상업 생산",
+      "공모·유상증자 발표",
+      "역분할 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Fulcrum Therapeutics, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1680581/000119312526503413/0001193125-26-503413-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Fulcrum Therapeutics, Inc. (0001680581) (Filer)"
+  },
+  "GLSI": {
+    "added_at": "2026-12-18T22:18:16.796373+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "Greenwich LifeSciences, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1799788/000149315226057431/0001493152-26-057431-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Greenwich LifeSciences, Inc. (0001799788) (Filer)"
+  },
+  "GNPX": {
+    "added_at": "2026-12-18T22:17:43.749219+00:00",
+    "catalysts": [
+      "바이아웃·매각·전략적 대안",
+      "전략적 파트너십",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Genprex, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1595248/000143774926040307/0001437749-26-040307-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Genprex, Inc. (0001595248) (Filer)"
+  },
+  "GPI": {
+    "added_at": "2026-12-18T22:16:23.273400+00:00",
+    "catalysts": [
+      "인수·합병",
+      "Going Concern·채무불이행"
+    ],
+    "company": "GROUP 1 AUTOMOTIVE INC",
+    "link": "https://www.sec.gov/Archives/edgar/data/1031203/000103120326000160/0001031203-26-000160-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K/A - GROUP 1 AUTOMOTIVE INC (0001031203) (Filer)"
+  },
+  "GPUS": {
+    "added_at": "2026-12-18T22:18:22.997393+00:00",
+    "catalysts": [
+      "인수·합병",
+      "바이아웃·매각·전략적 대안",
+      "전략적 투자",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Hyperscale Data, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/896493/000121465926015641/0001214659-26-015641-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Hyperscale Data, Inc. (0000896493) (Filer)"
+  },
+  "GPUS-PD": {
+    "added_at": "2026-12-18T22:18:23.947561+00:00",
+    "catalysts": [
+      "인수·합병",
+      "바이아웃·매각·전략적 대안",
+      "전략적 투자",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Hyperscale Data, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/896493/000121465926015641/0001214659-26-015641-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Hyperscale Data, Inc. (0000896493) (Filer)"
+  },
+  "H": {
+    "added_at": "2026-12-18T22:18:43.676376+00:00",
+    "catalysts": [
+      "인수·합병"
+    ],
+    "company": "BlackRock HPS Credit Strategies Fund",
+    "link": "https://www.sec.gov/Archives/edgar/data/1752019/000119312526503296/0001193125-26-503296-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - BlackRock HPS Credit Strategies Fund (0001752019) (Filer)"
+  },
+  "HCTI": {
+    "added_at": "2026-12-18T22:16:11.484322+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "Healthcare Triangle, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1839285/000121390026130992/0001213900-26-130992-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Healthcare Triangle, Inc. (0001839285) (Filer)"
+  },
+  "HSCS": {
+    "added_at": "2026-12-18T22:17:18.442877+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "역분할 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "HeartSciences Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1468492/000121390026130970/0001213900-26-130970-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - HeartSciences Inc. (0001468492) (Filer)"
+  },
+  "HSCSW": {
+    "added_at": "2026-12-18T22:17:19.386611+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "역분할 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "HeartSciences Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1468492/000121390026130970/0001213900-26-130970-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - HeartSciences Inc. (0001468492) (Filer)"
+  },
+  "J": {
+    "added_at": "2026-12-18T22:18:38.042226+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "바이아웃·매각·전략적 대안",
+      "전략적 파트너십",
+      "공모·유상증자 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Sterling Real Estate Trust",
+    "link": "https://www.sec.gov/Archives/edgar/data/1412502/000110465926139151/0001104659-26-139151-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Sterling Real Estate Trust (0001412502) (Filer)"
+  },
+  "JUNS": {
+    "added_at": "2026-12-18T22:17:21.962914+00:00",
+    "catalysts": [
+      "임상 개시·환자 등록",
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "라이선스·독점 계약",
+      "공모·유상증자 발표",
+      "역분할 발표",
+      "상장 유지 위험"
+    ],
+    "company": "JUPITER NEUROSCIENCES, INC.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1679628/000149315226057454/0001493152-26-057454-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - JUPITER NEUROSCIENCES, INC. (0001679628) (Filer)"
+  },
+  "KOD": {
+    "added_at": "2026-12-18T22:18:01.581643+00:00",
+    "catalysts": [
+      "임상시험 결과 발표",
+      "전략적 파트너십",
+      "라이선스·독점 계약",
+      "공모·유상증자 발표",
+      "상장 유지 위험"
+    ],
+    "company": "Kodiak Sciences Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1468748/000119312526503338/0001193125-26-503338-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Kodiak Sciences Inc. (0001468748) (Filer)"
+  },
+  "KUST": {
+    "added_at": "2026-12-18T22:17:11.941180+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "Going Concern·채무불이행"
+    ],
+    "company": "KUSTOM ENTERTAINMENT, INC.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1342958/000149315226057459/0001493152-26-057459-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - KUSTOM ENTERTAINMENT, INC. (0001342958) (Filer)"
+  },
+  "L": {
+    "added_at": "2026-12-18T22:18:39.881006+00:00",
+    "catalysts": [
+      "인수·합병"
+    ],
+    "company": "BlackRock HPS Credit Strategies Fund",
+    "link": "https://www.sec.gov/Archives/edgar/data/1752019/000119312526503296/0001193125-26-503296-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - BlackRock HPS Credit Strategies Fund (0001752019) (Filer)"
+  },
+  "LGCY": {
+    "added_at": "2026-12-18T22:17:23.688512+00:00",
+    "catalysts": [
+      "매출 증가·실적 개선",
+      "상장 유지 위험",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Legacy Education Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1836754/000149315226057455/0001493152-26-057455-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Legacy Education Inc. (0001836754) (Filer)"
+  },
+  "MBOT": {
+    "added_at": "2026-12-18T22:18:20.308977+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "Microbot Medical Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/883975/000149315226057430/0001493152-26-057430-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Microbot Medical Inc. (0000883975) (Filer)"
+  },
+  "MOS": {
+    "added_at": "2026-12-18T22:16:09.628952+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약"
+    ],
+    "company": "MOSAIC CO",
+    "link": "https://www.prnewswire.com/news-releases/mosaic-announces-quarterly-dividend-of-0-22-per-share-302971867.html",
+    "source": "PR Newswire",
+    "title": "Mosaic Announces Quarterly Dividend of $0.22 Per Share"
+  },
+  "NBHC": {
+    "added_at": "2026-12-18T22:16:04.314302+00:00",
+    "catalysts": [
+      "기술 상용화·제품 출시·양산"
+    ],
+    "company": "National Bank Holdings Corp",
+    "link": "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html",
+    "source": "PR Newswire",
+    "title": "EvoChip Appoints Jerry Conrad As Non-Executive Chairman Of The Board"
+  },
+  "NTHI": {
+    "added_at": "2026-12-18T22:17:04.507827+00:00",
+    "catalysts": [
+      "임상 1상 관련 발표",
+      "임상 2상 관련 발표",
+      "인수·합병",
+      "Going Concern·채무불이행"
+    ],
+    "company": "NEONC TECHNOLOGIES HOLDINGS, INC.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1979414/000182912626013618/0001829126-26-013618-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - NEONC TECHNOLOGIES HOLDINGS, INC. (0001979414) (Filer)"
+  },
+  "OBMT": {
+    "added_at": "2026-12-18T22:17:15.267113+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "Opportunity Bancorp, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1478454/000117184326008174/0001171843-26-008174-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Opportunity Bancorp, Inc. (0001478454) (Filer)"
+  },
+  "OLOX": {
+    "added_at": "2026-12-18T22:16:19.896767+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "OLENOX INDUSTRIES INC.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1023994/000121390026130985/0001213900-26-130985-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - OLENOX INDUSTRIES INC. (0001023994) (Filer)"
+  },
+  "PPHC": {
+    "added_at": "2026-12-18T22:15:56.800810+00:00",
+    "catalysts": [
+      "전략적 파트너십"
+    ],
+    "company": "Public Policy Holding Company, Inc.",
+    "link": "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html",
+    "source": "PR Newswire",
+    "title": "Activation Capital Announces Executive and Board Leadership Transition"
+  },
+  "PZZA": {
+    "added_at": "2026-12-18T22:17:56.471160+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약"
+    ],
+    "company": "PAPA JOHNS INTERNATIONAL INC",
+    "link": "https://www.sec.gov/Archives/edgar/data/901491/000162828026080453/0001628280-26-080453-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - PAPA JOHNS INTERNATIONAL INC (0000901491) (Filer)"
+  },
+  "R": {
+    "added_at": "2026-12-18T22:18:35.197292+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "바이아웃·매각·전략적 대안",
+      "전략적 파트너십",
+      "공모·유상증자 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Sterling Real Estate Trust",
+    "link": "https://www.sec.gov/Archives/edgar/data/1412502/000110465926139151/0001104659-26-139151-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Sterling Real Estate Trust (0001412502) (Filer)"
+  },
+  "RS": {
+    "added_at": "2026-12-18T22:16:02.307779+00:00",
+    "catalysts": [
+      "인수·합병",
+      "기술 상용화·제품 출시·양산",
+      "신규 사업·상업 생산"
+    ],
+    "company": "RELIANCE, INC.",
+    "link": "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html",
+    "source": "PR Newswire",
+    "title": "Luca Mining Clarifies Technical Disclosure Related to the Cozamin Mine"
+  },
+  "RSVR": {
+    "bad": [],
+    "good": [
+      "acquisition"
+    ],
+    "link": "https://www.prnewswire.com/news-releases/rsvr-stockholder-alert-levi--korsinsky-llp-notifies-stockholders-of-an-investigation-into-the-sale-of-reservoir-media-inc-rsvr-302971988.html",
+    "title": "RSVR STOCKHOLDER ALERT: Levi & Korsinsky, LLP Notifies Stockholders of an Investigation into the Sale of Reservoir Media, Inc. (RSVR)"
+  },
+  "RTB": {
+    "added_at": "2026-12-18T22:16:51.270293+00:00",
+    "catalysts": [
+      "전략적 파트너십",
+      "역분할 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "RTB Digital, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1419275/000118518526006142/0001185185-26-006142-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - RTB Digital, Inc. (0001419275) (Filer)"
+  },
+  "S": {
+    "added_at": "2026-12-18T22:18:06.007535+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약"
+    ],
+    "company": "Franklin BSP Real Estate Debt, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/2035428/000203542826000080/0002035428-26-000080-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Franklin BSP Real Estate Debt, Inc. (0002035428) (Filer)"
+  },
+  "SAJ": {
+    "added_at": "2026-12-18T22:17:35.498938+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "신규 고객·프로젝트 선정",
+      "인수·합병",
+      "전략적 파트너십",
+      "Going Concern·채무불이행"
+    ],
+    "company": "SARATOGA INVESTMENT CORP.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1377936/000121390026130962/0001213900-26-130962-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - SARATOGA INVESTMENT CORP. (0001377936) (Filer)"
+  },
+  "SAR": {
+    "added_at": "2026-12-18T22:17:30.606886+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "신규 고객·프로젝트 선정",
+      "인수·합병",
+      "전략적 파트너십",
+      "Going Concern·채무불이행"
+    ],
+    "company": "SARATOGA INVESTMENT CORP.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1377936/000121390026130962/0001213900-26-130962-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - SARATOGA INVESTMENT CORP. (0001377936) (Filer)"
+  },
+  "SAV": {
+    "added_at": "2026-12-18T22:17:32.627005+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "신규 고객·프로젝트 선정",
+      "인수·합병",
+      "전략적 파트너십",
+      "Going Concern·채무불이행"
+    ],
+    "company": "SARATOGA INVESTMENT CORP.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1377936/000121390026130962/0001213900-26-130962-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - SARATOGA INVESTMENT CORP. (0001377936) (Filer)"
+  },
+  "SAX": {
+    "added_at": "2026-12-18T22:17:33.560018+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "신규 고객·프로젝트 선정",
+      "인수·합병",
+      "전략적 파트너십",
+      "Going Concern·채무불이행"
+    ],
+    "company": "SARATOGA INVESTMENT CORP.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1377936/000121390026130962/0001213900-26-130962-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - SARATOGA INVESTMENT CORP. (0001377936) (Filer)"
+  },
+  "SAY": {
+    "added_at": "2026-12-18T22:17:31.646471+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "신규 고객·프로젝트 선정",
+      "인수·합병",
+      "전략적 파트너십",
+      "Going Concern·채무불이행"
+    ],
+    "company": "SARATOGA INVESTMENT CORP.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1377936/000121390026130962/0001213900-26-130962-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - SARATOGA INVESTMENT CORP. (0001377936) (Filer)"
+  },
+  "SAZ": {
+    "added_at": "2026-12-18T22:17:34.541043+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "신규 고객·프로젝트 선정",
+      "인수·합병",
+      "전략적 파트너십",
+      "Going Concern·채무불이행"
+    ],
+    "company": "SARATOGA INVESTMENT CORP.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1377936/000121390026130962/0001213900-26-130962-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - SARATOGA INVESTMENT CORP. (0001377936) (Filer)"
+  },
+  "SLTE": {
+    "added_at": "2026-12-18T22:16:41.225436+00:00",
+    "catalysts": [
+      "임상시험 결과 발표",
+      "긍정적인 임상 결과",
+      "임상 1상 관련 발표",
+      "임상 2상 관련 발표",
+      "임상 3상 관련 발표",
+      "임상 개시·환자 등록",
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "바이아웃·매각·전략적 대안",
+      "기술 상용화·제품 출시·양산",
+      "전략적 파트너십",
+      "라이선스·독점 계약",
+      "신규 사업·상업 생산",
+      "공모·유상증자 발표",
+      "역분할 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Fulcrum Therapeutics, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1680581/000119312526503413/0001193125-26-503413-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Fulcrum Therapeutics, Inc. (0001680581) (Filer)"
+  },
+  "SOUL": {
+    "added_at": "2026-12-18T22:17:06.450433+00:00",
+    "catalysts": [
+      "인수·합병",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Soulpower Acquisition Corp.",
+    "link": "https://www.sec.gov/Archives/edgar/data/2025608/000149315226057456/0001493152-26-057456-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Soulpower Acquisition Corp. (0002025608) (Filer)"
+  },
+  "SOUL-RI": {
+    "added_at": "2026-12-18T22:17:08.336319+00:00",
+    "catalysts": [
+      "인수·합병",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Soulpower Acquisition Corp.",
+    "link": "https://www.sec.gov/Archives/edgar/data/2025608/000149315226057456/0001493152-26-057456-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Soulpower Acquisition Corp. (0002025608) (Filer)"
+  },
+  "SOUL-UN": {
+    "added_at": "2026-12-18T22:17:07.388167+00:00",
+    "catalysts": [
+      "인수·합병",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Soulpower Acquisition Corp.",
+    "link": "https://www.sec.gov/Archives/edgar/data/2025608/000149315226057456/0001493152-26-057456-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Soulpower Acquisition Corp. (0002025608) (Filer)"
+  },
+  "SPRO": {
+    "added_at": "2026-12-18T22:18:09.973317+00:00",
+    "catalysts": [
+      "기술 상용화·제품 출시·양산",
+      "라이선스·독점 계약"
+    ],
+    "company": "Spero Therapeutics, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1701108/000119312526503326/0001193125-26-503326-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Spero Therapeutics, Inc. (0001701108) (Filer)"
+  },
+  "SRV": {
+    "added_at": "2026-12-18T22:17:58.745372+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "NXG Cushing Energy Infrastructure Fund",
+    "link": "https://www.sec.gov/Archives/edgar/data/1400897/000139834426022016/0001398344-26-022016-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - NXG Cushing Energy Infrastructure Fund (0001400897) (Filer)"
+  },
+  "STC": {
+    "added_at": "2026-12-18T22:18:31.559005+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "STEWART INFORMATION SERVICES CORP",
+    "link": "https://www.sec.gov/Archives/edgar/data/94344/000110465926139152/0001104659-26-139152-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - STEWART INFORMATION SERVICES CORP (0000094344) (Filer)"
+  },
+  "STRD": {
+    "added_at": "2026-12-18T22:16:08.338980+00:00",
+    "catalysts": [
+      "기술 상용화·제품 출시·양산"
+    ],
+    "company": "Strategy Inc",
+    "link": "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html",
+    "source": "PR Newswire",
+    "title": "EvoChip Appoints Jerry Conrad As Non-Executive Chairman Of The Board"
+  },
+  "STRF": {
+    "added_at": "2026-12-18T22:16:07.389977+00:00",
+    "catalysts": [
+      "기술 상용화·제품 출시·양산"
+    ],
+    "company": "Strategy Inc",
+    "link": "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html",
+    "source": "PR Newswire",
+    "title": "EvoChip Appoints Jerry Conrad As Non-Executive Chairman Of The Board"
+  },
+  "STRK": {
+    "added_at": "2026-12-18T22:16:06.428807+00:00",
+    "catalysts": [
+      "기술 상용화·제품 출시·양산"
+    ],
+    "company": "Strategy Inc",
+    "link": "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html",
+    "source": "PR Newswire",
+    "title": "EvoChip Appoints Jerry Conrad As Non-Executive Chairman Of The Board"
+  },
+  "T": {
+    "added_at": "2026-12-18T22:18:42.745725+00:00",
+    "catalysts": [
+      "인수·합병"
+    ],
+    "company": "BlackRock HPS Credit Strategies Fund",
+    "link": "https://www.sec.gov/Archives/edgar/data/1752019/000119312526503296/0001193125-26-503296-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - BlackRock HPS Credit Strategies Fund (0001752019) (Filer)"
+  },
+  "TE": {
+    "added_at": "2026-12-18T22:16:18.339426+00:00",
+    "catalysts": [
+      "임상 1상 관련 발표",
+      "대규모 공급·장기 계약",
+      "신규 고객·프로젝트 선정",
+      "인수·합병",
+      "바이아웃·매각·전략적 대안",
+      "전략적 파트너십",
+      "대규모 자금 조달·투자 유치",
+      "공모·유상증자 발표",
+      "역분할 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "T1 Energy Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1992243/000121390026130989/0001213900-26-130989-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - T1 Energy Inc. (0001992243) (Filer)"
+  },
+  "TELO": {
+    "added_at": "2026-12-18T22:17:45.303319+00:00",
+    "catalysts": [
+      "역분할 발표",
+      "상장 유지 위험",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Telomir Pharmaceuticals, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1971532/000149315226057437/0001493152-26-057437-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Telomir Pharmaceuticals, Inc. (0001971532) (Filer)"
+  },
+  "TNXP": {
+    "added_at": "2026-12-18T22:16:13.221233+00:00",
+    "catalysts": [
+      "FDA 승인·허가",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Tonix Pharmaceuticals Holding Corp.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1430306/000149315226057490/0001493152-26-057490-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Tonix Pharmaceuticals Holding Corp. (0001430306) (Filer)"
+  },
+  "TRNS": {
+    "added_at": "2026-12-18T22:18:11.514138+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "TRANSCAT INC",
+    "link": "https://www.sec.gov/Archives/edgar/data/99302/000120677426000645/0001206774-26-000645-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - TRANSCAT INC (0000099302) (Filer)"
+  },
+  "U": {
+    "added_at": "2026-12-18T22:18:06.943815+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약"
+    ],
+    "company": "Franklin BSP Real Estate Debt, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/2035428/000203542826000080/0002035428-26-000080-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Franklin BSP Real Estate Debt, Inc. (0002035428) (Filer)"
+  },
+  "UAMY": {
+    "added_at": "2026-12-18T22:17:13.442337+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "UNITED STATES ANTIMONY CORP",
+    "link": "https://www.sec.gov/Archives/edgar/data/101538/000110465926139189/0001104659-26-139189-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - UNITED STATES ANTIMONY CORP (0000101538) (Filer)"
+  },
+  "ULCC": {
+    "added_at": "2026-12-18T22:15:58.038518+00:00",
+    "catalysts": [
+      "전략적 파트너십"
+    ],
+    "company": "Frontier Group Holdings, Inc.",
+    "link": "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html",
+    "source": "PR Newswire",
+    "title": "Activation Capital Announces Executive and Board Leadership Transition"
+  },
+  "VAI": {
+    "added_at": "2026-12-18T22:18:13.739844+00:00",
+    "catalysts": [
+      "전략적 파트너십",
+      "Going Concern·채무불이행"
+    ],
+    "company": "Valor Energy Inc",
+    "link": "https://www.sec.gov/Archives/edgar/data/1711012/000121390026130940/0001213900-26-130940-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - Valor Energy Inc (0001711012) (Filer)"
+  },
+  "VALU": {
+    "added_at": "2026-12-18T22:16:05.477265+00:00",
+    "catalysts": [
+      "기술 상용화·제품 출시·양산"
+    ],
+    "company": "VALUE LINE INC",
+    "link": "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html",
+    "source": "PR Newswire",
+    "title": "EvoChip Appoints Jerry Conrad As Non-Executive Chairman Of The Board"
+  },
+  "VATE": {
+    "added_at": "2026-12-18T22:17:52.036616+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "Going Concern·채무불이행"
+    ],
+    "company": "INNOVATE Corp.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1006837/000100683726000147/0001006837-26-000147-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - INNOVATE Corp. (0001006837) (Filer)"
+  },
+  "VIPZ": {
+    "added_at": "2026-12-18T22:17:25.188198+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "VIP Play, Inc.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1832161/000149315226057453/0001493152-26-057453-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - VIP Play, Inc. (0001832161) (Filer)"
+  },
+  "W": {
+    "added_at": "2026-12-18T22:18:41.794289+00:00",
+    "catalysts": [
+      "인수·합병"
+    ],
+    "company": "BlackRock HPS Credit Strategies Fund",
+    "link": "https://www.sec.gov/Archives/edgar/data/1752019/000119312526503296/0001193125-26-503296-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - BlackRock HPS Credit Strategies Fund (0001752019) (Filer)"
+  },
+  "WINV": {
+    "added_at": "2026-12-18T22:16:43.923971+00:00",
+    "catalysts": [
+      "인수·합병",
+      "공모·유상증자 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "WinVest Acquisition Corp.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1854463/000149315226057474/0001493152-26-057474-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - WinVest Acquisition Corp. (0001854463) (Filer)"
+  },
+  "WINVR": {
+    "added_at": "2026-12-18T22:16:44.943157+00:00",
+    "catalysts": [
+      "인수·합병",
+      "공모·유상증자 발표",
+      "Going Concern·채무불이행"
+    ],
+    "company": "WinVest Acquisition Corp.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1854463/000149315226057474/0001493152-26-057474-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - WinVest Acquisition Corp. (0001854463) (Filer)"
+  },
+  "YHNAF": {
+    "added_at": "2026-12-18T22:16:57.950421+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "공모·유상증자 발표",
+      "상장 유지 위험",
+      "Going Concern·채무불이행"
+    ],
+    "company": "YHN Acquisition I Ltd",
+    "link": "https://www.sec.gov/Archives/edgar/data/2020987/000168316826009672/0001683168-26-009672-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - YHN Acquisition I Ltd (0002020987) (Filer)"
+  },
+  "YHNUF": {
+    "added_at": "2026-12-18T22:16:58.937984+00:00",
+    "catalysts": [
+      "대규모 공급·장기 계약",
+      "인수·합병",
+      "공모·유상증자 발표",
+      "상장 유지 위험",
+      "Going Concern·채무불이행"
+    ],
+    "company": "YHN Acquisition I Ltd",
+    "link": "https://www.sec.gov/Archives/edgar/data/2020987/000168316826009672/0001683168-26-009672-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - YHN Acquisition I Ltd (0002020987) (Filer)"
+  },
+  "YYAI": {
+    "added_at": "2026-12-18T22:17:10.069999+00:00",
+    "catalysts": [
+      "Going Concern·채무불이행"
+    ],
+    "company": "AIRWA INC.",
+    "link": "https://www.sec.gov/Archives/edgar/data/1674440/000149315226057458/0001493152-26-057458-index.htm",
+    "source": "SEC 공시",
+    "title": "8-K - AIRWA INC. (0001674440) (Filer)"
   }
 }
