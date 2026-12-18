@@ -3,7 +3,7 @@ name: alert
 
 on:
   schedule:
-    - cron: "* * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -18,9 +18,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
@@ -32,17 +34,76 @@ jobs:
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
 
-      - name: Save seen data
+      - name: Save data
         run: |
           git config user.name "bot"
           git config user.email "bot@users.noreply.github.com"
-          git add seen.json
+
+          mkdir -p /tmp/bot-data
+
+          for file in seen.json watchlist.json alerts.json; do
+            if [ -f "$file" ]; then
+              cp "$file" "/tmp/bot-data/$file"
+            fi
+          done
+
+          git fetch origin main
+          git reset --hard origin/main
+
+          python - <<'PY'
+          import json
+          import os
+
+          files = ["seen.json", "watchlist.json", "alerts.json"]
+
+          def load_json(path, default):
+              try:
+                  with open(path, "r", encoding="utf-8") as f:
+                      return json.load(f)
+              except (FileNotFoundError, json.JSONDecodeError):
+                  return default
+
+          def merge(old, new):
+              if isinstance(old, dict) and isinstance(new, dict):
+                  result = dict(old)
+                  for key, value in new.items():
+                      if key in result:
+                          result[key] = merge(result[key], value)
+                      else:
+                          result[key] = value
+                  return result
+
+              if isinstance(old, list) and isinstance(new, list):
+                  result = list(old)
+                  for item in new:
+                      if item not in result:
+                          result.append(item)
+                  return result
+
+              return new
+
+          for name in files:
+              remote = load_json(name, {})
+              local_path = "/tmp/bot-data/" + name
+
+              if os.path.exists(local_path):
+                  local = load_json(local_path, {})
+                  result = merge(remote, local)
+              else:
+                  result = remote
+
+              with open(name, "w", encoding="utf-8") as f:
+                  json.dump(result, f, ensure_ascii=False, indent=2)
+
+          print("Data files merged successfully.")
+          PY
+
+          git add seen.json watchlist.json alerts.json
 
           if git diff --cached --quiet; then
             echo "No changes to save"
             exit 0
           fi
 
-          git commit -m "update seen.json"
-          git pull --rebase origin main
+          git commit -m "Update stock alert data"
           git push origin HEAD:main
