@@ -1,9 +1,9 @@
 name: alert
-run-name: "alert #${{ github.run_number }} - ${{ github.event_name }}"
 
 on:
   schedule:
-    - cron: "2-59/5 * * * *"
+    # UTC 기준 매 5분 간격. 정각/5분 단위 직후 혼잡을 조금 피하도록 3분부터 시작.
+    - cron: "3-59/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -34,7 +34,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
-          SEC_USER_AGENT: PennyStockNewsAlert contact YOUR_EMAIL@example.com
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
 
       - name: Save bot data
         if: always()
