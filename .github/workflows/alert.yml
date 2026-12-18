@@ -4,6 +4,8 @@ on:
   schedule:
     # GitHub Actions 최소 주기인 5분 간격. 실제 시작은 GitHub 사정에 따라 늦어질 수 있다.
     - cron: "*/5 * * * *"
+  repository_dispatch:
+    types: [catalyst-check]
   workflow_dispatch:
     inputs:
       test_telegram:
@@ -53,7 +55,7 @@ jobs:
           elif [ "${{ inputs.dry_run }}" = "true" ]; then
             python bot.py --dry-run
           else
-            python bot.py
+            python bot.py --watch
           fi
 
       - name: 상태 파일 저장
