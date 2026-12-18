@@ -1,69 +1,75 @@
-name: alert
+name: Penny Stock Catalyst Alert
 
 on:
   schedule:
-    # UTC 기준 매 5분 간격. 정각/5분 단위 직후 혼잡을 조금 피하도록 3분부터 시작.
-    - cron: "3-59/5 * * * *"
+    # GitHub Actions 최소 주기인 5분 간격. 실제 시작은 GitHub 사정에 따라 늦어질 수 있다.
+    - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      test_telegram:
+        description: "텔레그램 테스트 메시지만 보내기"
+        type: boolean
+        default: false
+      dry_run:
+        description: "발송하지 않고 감지 결과만 로그에 출력하기"
+        type: boolean
+        default: false
 
+# seen.json / alerts.json / watchlist.json을 저장소에 다시 커밋하기 위해 필요하다.
 permissions:
   contents: write
 
+# 이전 실행이 끝나기 전에 다음 실행이 겹쳐 중복 발송하는 것을 막는다.
 concurrency:
-  group: alert
+  group: catalyst-alert-bot
   cancel-in-progress: false
 
 jobs:
-  run:
+  alert:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-
     steps:
-      - name: Checkout repository
+      - name: 저장소 체크아웃
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Python 설정
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Run bot
-        run: python -u bot.py
+      - name: 문법 검사
+        run: python -m py_compile bot.py
+
+      - name: 봇 실행
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-
-      - name: Save bot data
-        if: always()
         run: |
-          git config user.name "bot"
-          git config user.email "bot@users.noreply.github.com"
-
-          mkdir -p /tmp/bot-data
-          for file in seen.json watchlist.json alerts.json; do
-            if [ -f "$file" ]; then
-              cp "$file" "/tmp/bot-data/$file"
-            fi
-          done
-
-          git fetch origin main
-          git reset --hard origin/main
-
-          for file in seen.json watchlist.json alerts.json; do
-            if [ -f "/tmp/bot-data/$file" ]; then
-              cp "/tmp/bot-data/$file" "$file"
-            fi
-          done
-
-          git add seen.json watchlist.json alerts.json
-
-          if git diff --cached --quiet; then
-            echo "No bot data changes"
-            exit 0
+          if [ "${{ inputs.test_telegram }}" = "true" ]; then
+            python bot.py --test-telegram
+          elif [ "${{ inputs.dry_run }}" = "true" ]; then
+            python bot.py --dry-run
+          else
+            python bot.py
           fi
 
-          git commit -m "Update stock alert data"
-          git push origin HEAD:main
+      - name: 상태 파일 저장
+        # 봇 실행 중 오류가 나도 이미 발송된 알림의 중복 방지 기록은 남긴다.
+        if: always() && inputs.test_telegram != true && inputs.dry_run != true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in seen.json alerts.json watchlist.json; do
+            [ -f "$f" ] || echo '{}' > "$f"
+          done
+          git add seen.json alerts.json watchlist.json
+          if git diff --cached --quiet; then
+            echo "상태 파일 변경 없음"
+            exit 0
+          fi
+          git commit -m "Update alert bot state"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
