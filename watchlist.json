@@ -23,6 +23,17 @@
     "source": "SEC 공시",
     "title": "8-K - American Healthcare REIT, Inc. (0001632970) (Filer)"
   },
+  "AMBR": {
+    "added_at": "2026-12-18T22:30:04.621688+00:00",
+    "catalysts": [
+      "인수·합병 확정 발표"
+    ],
+    "company": "Amber International Holding Ltd",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1697818/000110465926138792/0001104659-26-138792-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - Amber International Holding Ltd (0001697818) (Filer)"
+  },
   "APCX": {
     "added_at": "2026-12-18T22:17:01.644665+00:00",
     "catalysts": [
@@ -525,6 +536,17 @@
     "source": "SEC 공시",
     "title": "8-K - Microbot Medical Inc. (0000883975) (Filer)"
   },
+  "MNY": {
+    "added_at": "2026-12-18T22:29:57.259248+00:00",
+    "catalysts": [
+      "인수·합병 확정 발표"
+    ],
+    "company": "MoneyHero Ltd",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1974044/000121390026130668/0001213900-26-130668-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - MoneyHero Ltd (0001974044) (Filer)"
+  },
   "MOS": {
     "added_at": "2026-12-18T22:16:09.628952+00:00",
     "catalysts": [
@@ -558,6 +580,17 @@
     "source": "SEC 공시",
     "title": "8-K - NEONC TECHNOLOGIES HOLDINGS, INC. (0001979414) (Filer)"
   },
+  "NWCL": {
+    "added_at": "2026-12-18T22:29:52.669149+00:00",
+    "catalysts": [
+      "인수·합병 확정 발표"
+    ],
+    "company": "newcleo plc",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/2131813/000095010326019485/0000950103-26-019485-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - newcleo plc (0002131813) (Filer)"
+  },
   "OBMT": {
     "added_at": "2026-12-18T22:17:15.267113+00:00",
     "catalysts": [
@@ -577,6 +610,17 @@
     "link": "https://www.sec.gov/Archives/edgar/data/1023994/000121390026130985/0001213900-26-130985-index.htm",
     "source": "SEC 공시",
     "title": "8-K - OLENOX INDUSTRIES INC. (0001023994) (Filer)"
+  },
+  "PLBY": {
+    "added_at": "2026-12-18T22:27:53.772973+00:00",
+    "catalysts": [
+      "독점 라이선스·글로벌 권리 계약"
+    ],
+    "company": "Playboy, Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1803914/000162828026080488/0001628280-26-080488-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Playboy, Inc. (0001803914) (Filer)"
   },
   "PPHC": {
     "added_at": "2026-12-18T22:15:56.800810+00:00",
@@ -898,6 +942,28 @@
     "link": "https://www.sec.gov/Archives/edgar/data/1971532/000149315226057437/0001493152-26-057437-index.htm",
     "source": "SEC 공시",
     "title": "8-K - Telomir Pharmaceuticals, Inc. (0001971532) (Filer)"
+  },
+  "TKLF": {
+    "added_at": "2026-12-18T22:29:39.836773+00:00",
+    "catalysts": [
+      "흑자 전환"
+    ],
+    "company": "Tokyo Lifestyle Co., Ltd.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1836242/000121390026130690/0001213900-26-130690-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - Tokyo Lifestyle Co., Ltd. (0001836242) (Filer)"
+  },
+  "TLRY": {
+    "added_at": "2026-12-18T22:28:20.480144+00:00",
+    "catalysts": [
+      "독점 라이선스·글로벌 권리 계약"
+    ],
+    "company": "Tilray Brands, Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1731348/000114036126048855/0001140361-26-048855-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Tilray Brands, Inc. (0001731348) (Filer)"
   },
   "TNXP": {
     "added_at": "2026-12-18T22:16:13.221233+00:00",
