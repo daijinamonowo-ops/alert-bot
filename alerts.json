@@ -1,6 +1,171 @@
 {
-  "counter": 106,
+  "counter": 138,
+  "halts": {
+    "ARAY|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "AZI|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:25.929557+00:00",
+      "resume_sent": "2026-12-18T22:40:27.000140+00:00"
+    },
+    "BDRX|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:28.906790+00:00",
+      "resume_sent": "2026-12-18T22:40:30.015663+00:00"
+    },
+    "BGLC|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:35.146028+00:00",
+      "resume_sent": "2026-12-18T22:40:36.236310+00:00"
+    },
+    "CNEY|T12|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter"
+    },
+    "DPU|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:31.744396+00:00",
+      "resume_sent": "2026-12-18T22:40:32.788122+00:00"
+    },
+    "EFTY|T12|2025-10-03T19:50:00-04:00": {
+      "halt_sent": "skipped-old"
+    },
+    "EJH|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:44.470545+00:00",
+      "resume_sent": "2026-12-18T22:40:45.533785+00:00"
+    },
+    "FFTT|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:23.094171+00:00",
+      "resume_sent": "2026-12-18T22:40:24.175969+00:00"
+    },
+    "FMND|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "FVN|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "FXHO|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "GDEV|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "GMHS|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "GSHR|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "HCAI|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:17.423394+00:00",
+      "resume_sent": "2026-12-18T22:40:18.508712+00:00"
+    },
+    "HCHL|T12|2026-06-11T04:00:00+00:00": {
+      "halt_sent": "skipped-old"
+    },
+    "ILAG|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:38.017734+00:00",
+      "resume_sent": "2026-12-18T22:40:39.093003+00:00"
+    },
+    "LAWR|T12|2025-10-22T19:50:00-04:00": {
+      "halt_sent": "skipped-old"
+    },
+    "LBTYB|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "MAGH|T12|2025-12-04T19:50:00-05:00": {
+      "halt_sent": "skipped-old"
+    },
+    "MKTX|T12|2026-12-17T05:00:00+00:00": {
+      "halt_sent": "skipped-old"
+    },
+    "NCTY|T12|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:40.749800+00:00"
+    },
+    "NCT|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "OMSW|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:47.300265+00:00",
+      "resume_sent": "2026-12-18T22:40:48.407339+00:00"
+    },
+    "OST|T12|2025-09-12T12:24:23-04:00": {
+      "halt_sent": "skipped-old"
+    },
+    "PC|T12|2025-10-16T19:50:00-04:00": {
+      "halt_sent": "skipped-old"
+    },
+    "PMAX|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:20.259624+00:00",
+      "resume_sent": "2026-12-18T22:40:21.417918+00:00"
+    },
+    "PRLD|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:51.363368+00:00",
+      "resume_sent": "2026-12-18T22:40:52.465838+00:00"
+    },
+    "SVA|T12|2019-02-22T16:02:01-05:00": {
+      "halt_sent": "skipped-old"
+    },
+    "TANH|T12|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter"
+    },
+    "TJGC|T12|2026-10-14T04:00:00+00:00": {
+      "halt_sent": "skipped-old"
+    },
+    "TROO|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:11.282128+00:00",
+      "resume_sent": "2026-12-18T22:40:12.370972+00:00"
+    },
+    "TWLV|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "UCFIW|T12|2025-10-01T04:00:00+00:00": {
+      "halt_sent": "skipped-old"
+    },
+    "UCFI|T12|2025-10-01T04:00:00+00:00": {
+      "halt_sent": "skipped-old"
+    },
+    "VEEE|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "skipped-filter",
+      "resume_sent": "skipped-filter"
+    },
+    "WFF|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:14.663890+00:00",
+      "resume_sent": "2026-12-18T22:40:15.765247+00:00"
+    },
+    "ZDGE|M|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:08.517977+00:00",
+      "resume_sent": "2026-12-18T22:40:09.561088+00:00"
+    },
+    "ZJYL|LUDP|2026-12-18T05:00:00+00:00": {
+      "halt_sent": "2026-12-18T22:40:05.728074+00:00",
+      "resume_sent": "2026-12-18T22:40:06.803935+00:00"
+    }
+  },
   "sent": {
+    "form4|urn:tag:sec.gov,2008:accession-number=0001104659-26-139213|FSCO": "2026-12-18T22:39:54.777785+00:00",
+    "halt|AZI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:25.527421+00:00",
+    "halt|BDRX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:28.504703+00:00",
+    "halt|BGLC|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:34.743817+00:00",
+    "halt|DPU|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:31.342330+00:00",
+    "halt|EJH|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:44.068355+00:00",
+    "halt|FFTT|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:22.692045+00:00",
+    "halt|HCAI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:17.021216+00:00",
+    "halt|ILAG|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:37.615600+00:00",
+    "halt|NCTY|T12|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:40.347625+00:00",
+    "halt|OMSW|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:46.898053+00:00",
+    "halt|PMAX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:19.857460+00:00",
+    "halt|PRLD|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:50.961174+00:00",
+    "halt|TROO|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:10.879783+00:00",
+    "halt|WFF|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:14.261753+00:00",
+    "halt|ZDGE|M|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:08.115497+00:00",
+    "halt|ZJYL|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:05.325857+00:00",
     "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|PPHC": "2026-12-18T22:15:56.800794+00:00",
     "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRD": "2026-12-18T22:16:01.019722+00:00",
     "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRF": "2026-12-18T22:16:00.073975+00:00",
@@ -14,6 +179,21 @@
     "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html|CAPS": "2026-12-18T22:16:03.260909+00:00",
     "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html|RS": "2026-12-18T22:16:02.307762+00:00",
     "https://www.prnewswire.com/news-releases/mosaic-announces-quarterly-dividend-of-0-22-per-share-302971867.html|MOS": "2026-12-18T22:16:09.628935+00:00",
+    "resume|AZI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:26.597980+00:00",
+    "resume|BDRX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:29.613509+00:00",
+    "resume|BGLC|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:35.834179+00:00",
+    "resume|DPU|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:32.385729+00:00",
+    "resume|EJH|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:45.131613+00:00",
+    "resume|FFTT|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:23.773736+00:00",
+    "resume|HCAI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:18.106598+00:00",
+    "resume|ILAG|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:38.690807+00:00",
+    "resume|OMSW|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:48.005299+00:00",
+    "resume|PMAX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:20.991118+00:00",
+    "resume|PRLD|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:52.063594+00:00",
+    "resume|TROO|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:11.968846+00:00",
+    "resume|WFF|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:15.363076+00:00",
+    "resume|ZDGE|M|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:09.158982+00:00",
+    "resume|ZJYL|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:06.401949+00:00",
     "urn:tag:sec.gov,2008:accession-number=0000764065-26-000129|CLF": "2026-12-18T22:18:08.440343+00:00",
     "urn:tag:sec.gov,2008:accession-number=0000950103-26-019485|NWCL": "2026-12-18T22:29:52.669131+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001006837-26-000147|VATE": "2026-12-18T22:17:52.036600+00:00",
