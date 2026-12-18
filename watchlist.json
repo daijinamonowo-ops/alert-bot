@@ -1,1 +1,18 @@
-{}
+{
+  "RSVR": {
+    "title": "RSVR STOCKHOLDER ALERT: Levi & Korsinsky, LLP Notifies Stockholders of an Investigation into the Sale of Reservoir Media, Inc. (RSVR)",
+    "link": "https://www.prnewswire.com/news-releases/rsvr-stockholder-alert-levi--korsinsky-llp-notifies-stockholders-of-an-investigation-into-the-sale-of-reservoir-media-inc-rsvr-302971988.html",
+    "good": [
+      "acquisition"
+    ],
+    "bad": []
+  },
+  "DIA": {
+    "title": "Wizstar AI Wins Bronze at the 2026 DIA, Advancing Global Collaboration in Digital Human Content Creation",
+    "link": "https://www.prnewswire.com/news-releases/wizstar-ai-wins-bronze-at-the-2026-dia-advancing-global-collaboration-in-digital-human-content-creation-302971807.html",
+    "good": [
+      "collaboration"
+    ],
+    "bad": []
+  }
+}
