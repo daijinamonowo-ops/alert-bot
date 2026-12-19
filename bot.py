@@ -1039,7 +1039,7 @@ def _fmt_date(value):
     return value
 
 
-def build_risk_lines(text, current_price=None):
+def build_risk_lines(text, current_price=None, supplement=None):
     """감지된 위험만, 조건과 잠재 물량까지 계산해 짧은 줄로 만든다."""
     lines = []
     immediate_shares = 0.0
@@ -1250,7 +1250,180 @@ def build_risk_lines(text, current_price=None):
             parts.append("발행주식수 확인 불가라 희석률은 계산 불가")
         lines.append(f"잠재 희석: 약 {_fmt_shares(total_new)} (" + " · ".join(parts) + ")")
 
-    return lines[:9]
+    if supplement:
+        if supplement.get("sources"):
+            src = " · ".join(
+                f"SEC {form} 공시({date})" for form, date in supplement["sources"][:3])
+            lines.append(f"조건 출처: {src}에서 보완했어요")
+        missing = _risk_terms_missing(text)
+        if missing and supplement.get("searched"):
+            lines.append(
+                f"과거 공시 {supplement['searched']} 찾아봤지만 "
+                f"{'·'.join(missing)} 조건은 확인 안 됐어요")
+    return lines[:10]
+
+
+
+# ============================================================
+# 워런트·전환사채 등 조건을 과거 SEC 공시에서 보완
+# ============================================================
+_RISK_SUPPLEMENT_CACHE = {}
+_RISK_FORM_PRIORITY = {
+    "424B5": 0, "424B4": 0, "424B3": 0, "S-1": 1, "S-3": 1,
+    "F-1": 1, "F-3": 1, "8-K": 2, "6-K": 2,
+    "10-Q": 3, "10-K": 3, "20-F": 3,
+}
+
+
+def _risk_terms_missing(text):
+    """본문에서 조건이 비어 있는 위험 종류 목록(한국어)."""
+    missing = []
+    warrants = _parse_warrants(text or "")
+    if not warrants or not warrants.get("prices") or not any(
+            e.get("count") for e in warrants.get("entries", [])):
+        missing.append("워런트")
+    convertibles = _parse_convertibles(text or "")
+    if not convertibles or not convertibles.get("price") or not (
+            convertibles.get("principal") or convertibles.get("shares")):
+        missing.append("전환사채")
+    offering = _parse_offering(text or "")
+    if not offering or not offering.get("price") or not offering.get("shares"):
+        missing.append("증자")
+    atm = _parse_atm(text or "")
+    if not atm or not atm.get("amount"):
+        missing.append("ATM")
+    return missing
+
+
+def _risk_terms_score(text):
+    """조건이 얼마나 채워졌는지(보완 기여도 판정용)."""
+    score = 0
+    warrants = _parse_warrants(text or "")
+    if warrants:
+        score += 2 if warrants.get("prices") else 0
+        score += 2 if any(e.get("count") for e in warrants.get("entries", [])) else 0
+        score += 1 if warrants.get("expiration") else 0
+    convertibles = _parse_convertibles(text or "")
+    if convertibles:
+        score += 2 if convertibles.get("price") else 0
+        score += 2 if (convertibles.get("principal") or convertibles.get("shares")) else 0
+        score += 1 if convertibles.get("maturity") else 0
+    offering = _parse_offering(text or "")
+    if offering:
+        score += 2 if offering.get("price") else 0
+        score += 2 if offering.get("shares") else 0
+    atm = _parse_atm(text or "")
+    if atm:
+        score += 2 if atm.get("amount") else 0
+    return score
+
+
+def parse_sec_submissions(data, limit=8):
+    """SEC submissions JSON에서 관련 최근 공시 목록을 뽑는다(최근·우선순위순)."""
+    recent = ((data or {}).get("filings") or {}).get("recent") or {}
+    forms = recent.get("form") or []
+    dates = recent.get("filingDate") or []
+    accessions = recent.get("accessionNumber") or []
+    docs = recent.get("primaryDocument") or []
+    rows = []
+    for i, form in enumerate(forms):
+        form = str(form or "").strip().upper()
+        if form not in _RISK_FORM_PRIORITY:
+            continue
+        accession = str(accessions[i] if i < len(accessions) else "").strip()
+        if not accession:
+            continue
+        rows.append({
+            "form": form,
+            "date": str(dates[i] if i < len(dates) else "").strip(),
+            "accession": accession,
+            "primary_document": str(docs[i] if i < len(docs) else "").strip(),
+            "priority": _RISK_FORM_PRIORITY[form],
+        })
+    # 최근 3년 안의 것만, 우선순위 높은 종류를 먼저 본다.
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=3 * 365)).strftime("%Y-%m-%d")
+    rows = [r for r in rows if not r["date"] or r["date"] >= cutoff]
+    rows.sort(key=lambda r: (r["priority"], _neg_date(r["date"])))
+    return rows[:limit]
+
+
+def _neg_date(date_text):
+    try:
+        return -int(str(date_text).replace("-", ""))
+    except ValueError:
+        return 0
+
+
+def supplement_risk_terms(cik, text, max_filings=6, deadline_seconds=25,
+                          submissions_data=None, body_fetcher=None):
+    """본문에 없는 워런트·전환사채·ATM·증자 조건을 과거 공시에서 찾아 보완한다.
+
+    반환 dict: text(보완 본문 포함), extra, sources[(종류, 날짜)], searched(설명)
+    실패하면 원래 본문 그대로 돌려준다(알림 차단 금지).
+    """
+    result = {"text": text or "", "extra": "", "sources": [], "searched": ""}
+    cik_digits = re.sub(r"\D", "", str(cik or ""))
+    if not cik_digits or not _risk_terms_missing(text):
+        return result
+    cache_key = cik_digits.lstrip("0")
+    if submissions_data is None and body_fetcher is None and cache_key in _RISK_SUPPLEMENT_CACHE:
+        cached = _RISK_SUPPLEMENT_CACHE[cache_key]
+        merged = (text or "") + "\n\n" + cached["extra"]
+        return {"text": merged, "extra": cached["extra"],
+                "sources": list(cached["sources"]), "searched": cached["searched"]}
+    deadline = time.monotonic() + deadline_seconds
+    try:
+        if submissions_data is None:
+            url = f"https://data.sec.gov/submissions/CIK{int(cik_digits):010d}.json"
+            raw = fetch_text(url, headers={"Accept": "application/json",
+                                           "User-Agent": SEC_USER_AGENT},
+                             timeout=15, retries=2)
+            submissions_data = json.loads(raw)
+        filings = parse_sec_submissions(submissions_data, limit=max_filings)
+    except Exception as e:
+        log("수집 실패", "SEC 과거 공시 목록", cik_digits, repr(e))
+        result["searched"] = "SEC 과거 공시 목록 조회에 실패해"
+        return result
+    if not filings:
+        result["searched"] = "최근 3년 관련 공시 0건을"
+        return result
+    extra_parts, sources, checked = [], [], 0
+    best_score = _risk_terms_score(text)
+    for filing in filings:
+        if time.monotonic() > deadline or not _risk_terms_missing(
+                (text or "") + "\n" + "\n".join(extra_parts)):
+            break
+        accession = filing["accession"].replace("-", "")
+        link = (f"https://www.sec.gov/Archives/edgar/data/{int(cik_digits)}/"
+                f"{accession}/{filing['primary_document']}")
+        try:
+            if body_fetcher is not None:
+                body = body_fetcher(filing, link)
+            else:
+                time.sleep(0.12)
+                body = fetch_sec_filing_body(
+                    {"link": link, "description": ""}, max_docs=3, timeout=15)
+        except Exception as e:
+            log("수집 실패", "SEC 과거 공시 본문", filing["form"], repr(e))
+            continue
+        checked += 1
+        if not body:
+            continue
+        candidate = (text or "") + "\n" + "\n".join(extra_parts + [body])
+        new_score = _risk_terms_score(candidate)
+        if new_score > best_score:
+            extra_parts.append(body)
+            sources.append((filing["form"], filing["date"]))
+            best_score = new_score
+    extra = "\n\n".join(extra_parts)
+    oldest = filings[-1]["date"] if filings else ""
+    searched = f"최근 공시 {checked}건" + (f"({oldest}까지)" if oldest else "") + "을"
+    result = {"text": (text or "") + ("\n\n" + extra if extra else ""),
+              "extra": extra, "sources": sources, "searched": searched}
+    if body_fetcher is None:
+        _RISK_SUPPLEMENT_CACHE[cache_key] = {
+            "extra": extra, "sources": sources, "searched": searched}
+    return result
 
 
 # ============================================================
@@ -1352,15 +1525,15 @@ def _doc_priority(name, doc_type):
     return 4
 
 
-def fetch_sec_filing_body(item):
+def fetch_sec_filing_body(item, max_docs=6, timeout=30):
     base = sec_filing_base(item.get("link", ""), item.get("description", ""))
     if not base:
         # 인덱스를 만들 수 없으면 링크 페이지 자체라도 읽는다.
         if item.get("link"):
-            return clean_text(fetch_text(item["link"], timeout=30))[:300_000]
+            return clean_text(fetch_text(item["link"], timeout=timeout))[:300_000]
         return ""
 
-    index = json.loads(fetch_text(base + "index.json", headers={"Accept": "application/json"}, timeout=30))
+    index = json.loads(fetch_text(base + "index.json", headers={"Accept": "application/json"}, timeout=timeout))
     docs = index.get("directory", {}).get("item", [])
     candidates = []
     for doc in docs:
@@ -1376,11 +1549,11 @@ def fetch_sec_filing_body(item):
     candidates.sort()
 
     chunks, total = [], 0
-    for _, name, doc_type in candidates[:6]:
+    for _, name, doc_type in candidates[:max_docs]:
         url = base + urllib.parse.quote(name)
         try:
             time.sleep(0.12)  # SEC 권장 요청 간격 준수
-            text = clean_text(fetch_text(url, timeout=30))
+            text = clean_text(fetch_text(url, timeout=timeout))
         except Exception as e:
             log("수집 실패", "SEC 첨부문서", url, repr(e))
             continue
@@ -1917,7 +2090,7 @@ def _published_time_lines(item):
     ]
 
 
-def format_alert(number, ticker, company, item, matches, risks, market, exchange="", full_text=""):
+def format_alert(number, ticker, company, item, matches, risks, market, exchange="", full_text="", cik=""):
     """한국어로, 한눈에 읽히게 구간을 나눠 보여준다."""
     esc = lambda s: html.escape(str(s or ""))
     price = market.get("price")
@@ -2027,12 +2200,13 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
     for key_number in extract_key_numbers(full_text):
         lines.append(f"• 핵심 숫자: {esc(key_number)}")
 
-    risk_lines = build_risk_lines(full_text, price) if full_text else []
+    supplement = supplement_risk_terms(cik or item.get("cik", ""), full_text)
+    risk_lines = build_risk_lines(supplement["text"], price, supplement)
     lines += ["", "⚠️ <b>위험 요소</b>"]
     if risk_lines:
         lines.extend(f"• {esc(line)}" for line in risk_lines)
     else:
-        lines.append("• 본문에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
+        lines.append("• 본문과 과거 공시에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
 
     lines += [
         "",
@@ -2824,6 +2998,15 @@ def _ctx_items_text(ctx, ticker):
     return ctx["items"][ticker], ctx["text"][ticker]
 
 
+def _ctx_supplement(ctx, ticker, text):
+    if "supplement" not in ctx:
+        ctx["supplement"] = {}
+    if ticker not in ctx["supplement"]:
+        info = ctx["by_ticker"].get(ticker, {})
+        ctx["supplement"][ticker] = supplement_risk_terms(info.get("cik", ""), text)
+    return ctx["supplement"][ticker]
+
+
 def _ticker_header(ticker, ctx, market, title):
     esc = lambda s: html.escape(str(s or ""))
     info = ctx["by_ticker"].get(ticker, {})
@@ -3125,8 +3308,10 @@ def build_report_messages(ticker, ctx):
     for item in items:
         matches.extend(detect_catalysts(catalyst_text(
             item, f"{item.get('title', '')}\n{item.get('description', '')}\n{item.get('body', '')}")))
-    risk_lines = build_risk_lines(full_text, price) if full_text else []
-    points = overhang_price_points(full_text) if full_text else []
+    supplement = _ctx_supplement(ctx, ticker, full_text)
+    risk_text = supplement["text"]
+    risk_lines = build_risk_lines(risk_text, price, supplement)
+    points = overhang_price_points(risk_text)
     surge = surge_score(market, ind, matches if items else None, points)
     fake_score, fake_label, fake_reasons = fake_rise_assessment(market, ind)
     entry_score, entry_grade, checks = entry_checklist(
@@ -3185,7 +3370,7 @@ def build_report_messages(ticker, ctx):
     if risk_lines:
         first.extend(f"• {esc(line)}" for line in risk_lines)
     else:
-        first.append("• 최근 본문에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
+        first.append("• 최근 본문과 과거 공시에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
 
     # 2부: 급등 점수표 + 가짜 상승
     second = [f"🚀 <b>{esc(ticker)} 급등 포착 종합 점수</b>", "",
@@ -3245,11 +3430,11 @@ def build_report_messages(ticker, ctx):
     else:
         third.append("• 일봉 자료가 부족해 ATR을 계산할 수 없어요.")
     third += ["", "🧨 <b>희석 오버행 가격대</b>"]
-    overhang = overhang_lines(full_text, price) if full_text else []
+    overhang = overhang_lines(risk_text, price)
     if overhang:
         third.extend(f"• {esc(line)}" for line in overhang)
     else:
-        third.append("• 최근 본문에서 워런트 행사가·전환가·공모가가 확인되지 않았어요.")
+        third.append("• 최근 본문과 과거 공시에서 워런트 행사가·전환가·공모가가 확인되지 않았어요.")
 
     if ind.get("distribution") or fake_score >= 60 or entry_grade == "회피":
         conclusion = "회피"
@@ -3346,12 +3531,13 @@ def build_explain_message(ticker, ctx):
             lines.append("  감지된 촉매 없음")
         for key_number in extract_key_numbers(item.get("body", ""))[:2]:
             lines.append(f"  핵심 숫자: {esc(key_number)}")
-    risk_lines = build_risk_lines(full_text, market.get("price")) if full_text else []
+    supplement = _ctx_supplement(ctx, ticker, full_text)
+    risk_lines = build_risk_lines(supplement["text"], market.get("price"), supplement)
     lines += ["", "⚠️ <b>위험 요소</b>"]
     if risk_lines:
         lines.extend(f"• {esc(line)}" for line in risk_lines)
     else:
-        lines.append("• 최근 본문에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
+        lines.append("• 최근 본문과 과거 공시에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
     link = items[0].get("link", "") if items else ""
     return "\n".join(lines)[:4096], _toss_buttons(ticker, link)
 
@@ -3411,7 +3597,9 @@ def build_entry_message(ticker, ctx):
     for item in items:
         matches.extend(detect_catalysts(catalyst_text(
             item, f"{item.get('title', '')}\n{item.get('description', '')}\n{item.get('body', '')}")))
-    risk_lines = build_risk_lines(full_text, price) if full_text else []
+    supplement = _ctx_supplement(ctx, ticker, full_text)
+    risk_text = supplement["text"]
+    risk_lines = build_risk_lines(risk_text, price, supplement)
     score, grade, checks = entry_checklist(market, ind, risk_lines, matches)
     lines = _ticker_header(ticker, ctx, market, "🎯 진입 판단")
     lines += ["", f"진입 체크리스트: <b>{score}점 · {esc(grade)}</b>"]
@@ -3457,11 +3645,11 @@ def build_entry_message(ticker, ctx):
         lines.append("• 일봉 자료가 부족해 ATR을 계산할 수 없어요.")
 
     lines += ["", "🧨 <b>희석 오버행 가격대</b>"]
-    overhang = overhang_lines(full_text, price) if full_text else []
+    overhang = overhang_lines(risk_text, price)
     if overhang:
         lines.extend(f"• {esc(line)}" for line in overhang)
     else:
-        lines.append("• 최근 본문에서 워런트 행사가·전환가·공모가가 확인되지 않았어요.")
+        lines.append("• 최근 본문과 과거 공시에서 워런트 행사가·전환가·공모가가 확인되지 않았어요.")
     if risk_lines:
         lines += ["", "⚠️ <b>위험 요소</b>"]
         lines.extend(f"• {esc(line)}" for line in risk_lines[:5])
@@ -3875,8 +4063,8 @@ def run_once(dry_run=False):
                 market["short"] = get_short_interest(ticker)
                 ok = dispatch(
                     ticker,
-                    lambda number, t=ticker, c=company, m=market, ex=exchange:
-                        format_alert(number, t, c, item, matches, {}, m, ex, full_text),
+                    lambda number, t=ticker, c=company, m=market, ex=exchange, ck=info.get("cik", ""):
+                        format_alert(number, t, c, item, matches, {}, m, ex, full_text, cik=ck),
                     buttons_for(ticker, item.get("link", "")),
                     dedupe_key, item["title"],
                 )
@@ -4547,6 +4735,47 @@ def self_test():
     finally:
         TELEGRAM_CHAT_ID = saved_chat_id
         get_alpaca_info = saved_get_alpaca
+
+    # ---- 과거 공시에서 워런트·전환사채 조건 보완 ----
+    recent_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    submissions_fixture = {"filings": {"recent": {
+        "form": ["10-Q", "424B5", "8-K", "4"],
+        "filingDate": [recent_date, recent_date, recent_date, recent_date],
+        "accessionNumber": ["0001234567-26-000003", "0001234567-26-000002",
+                            "0001234567-26-000001", "0001234567-26-000004"],
+        "primaryDocument": ["q.htm", "prospectus.htm", "8k.htm", "form4.xml"],
+    }}}
+    picked = parse_sec_submissions(submissions_fixture)
+    assert [r["form"] for r in picked] == ["424B5", "8-K", "10-Q"]
+    assert _risk_terms_missing("The company announced positive results.")
+    def fake_body(filing, link):
+        assert "Archives/edgar/data/1234567/" in link
+        if filing["form"] == "424B5":
+            return ("The company issued warrants to purchase 2,000,000 shares "
+                    "at an exercise price of $1.50 per share, expiring "
+                    "December 31, 2028. The offering consists of 3,000,000 "
+                    "shares at a public offering price of $1.20 per share. "
+                    "Convertible notes in the aggregate principal amount of "
+                    "$5,000,000 with a conversion price of $1.10 per share "
+                    "maturing June 30, 2027. The company may sell up to "
+                    "$10,000,000 of shares under an at-the-market offering program.")
+        return "No relevant terms."
+    supplemented = supplement_risk_terms(
+        "1234567", "The company announced positive results.",
+        submissions_data=submissions_fixture, body_fetcher=fake_body)
+    assert supplemented["sources"] and supplemented["sources"][0][0] == "424B5"
+    supp_lines = build_risk_lines(supplemented["text"], 1.00, supplemented)
+    supp_joined = "\n".join(supp_lines)
+    assert "행사가 $1.50" in supp_joined and "전환가 $1.10" in supp_joined
+    assert "조건 출처: SEC 424B5 공시" in supp_joined
+    # 못 찾으면 어디까지 찾아봤는지 표시한다.
+    empty_supp = supplement_risk_terms(
+        "1234567", "Positive results.", submissions_data=submissions_fixture,
+        body_fetcher=lambda filing, link: "Nothing here.")
+    empty_lines = build_risk_lines(empty_supp["text"], 1.00, empty_supp)
+    assert any("찾아봤지만" in line for line in empty_lines)
+    # CIK 없으면 네트워크 없이 원래 본문 유지
+    assert supplement_risk_terms("", "x")["text"] == "x"
 
     log("SELF-TEST", "통과")
     return 0
