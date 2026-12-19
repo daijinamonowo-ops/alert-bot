@@ -3928,6 +3928,7 @@ ACCUM_LIST_MAX_LOOKUPS = int(os.environ.get("ACCUM_LIST_MAX_LOOKUPS", "50"))
 ACCUM_LIST_TIME_LIMIT = float(os.environ.get("ACCUM_LIST_TIME_LIMIT", "90"))
 ACCUM_AUTO_THRESHOLD = float(os.environ.get("ACCUM_AUTO_THRESHOLD", "70"))
 ACCUM_AUTO_INTERVAL = float(os.environ.get("ACCUM_AUTO_INTERVAL", "1800"))
+ACCUM_WATCHLIST_MAX_AGE_DAYS = float(os.environ.get("ACCUM_WATCHLIST_MAX_AGE_DAYS", "14"))
 
 
 def accumulation_score(market, indicators=None, matches=None,
@@ -4171,27 +4172,73 @@ def accumulation_score(market, indicators=None, matches=None,
     }
 
 
-def _accumulation_candidates(ctx, watchlist=None, fetch_func=None):
-    """관심종목(watchlist)을 앞에 두고 거래량·상승률 상위를 합친다."""
-    candidates = []
-    known = set()
+def _accumulation_candidates(ctx, watchlist=None, fetch_func=None, now=None):
+    """최근 관심종목과 거래량·상승률 상위를 번갈아 섞어 후보를 만든다.
+
+    관심종목은 촉매 알림이 나갈 때마다 쌓이고 지워지지 않으므로, 오래된
+    종목이 앞에 있으면 점수 계산 상한(명령 15개·자동 10개)을 다 차지해
+    거래량 상위 종목을 아예 보지 못한다. 그래서 최근 14일 안에 들어온
+    관심종목만 최신순으로 쓰고, 거래량 상위와 1:2로 번갈아 배치해
+    두 쪽 모두 상한 안에 들어오게 한다.
+    """
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=ACCUM_WATCHLIST_MAX_AGE_DAYS)
+    watch_rows = []
     for ticker, entry in (watchlist or {}).items():
         symbol = _valid_ticker(ticker)
-        if not symbol or symbol in known:
+        if not symbol:
             continue
-        known.add(symbol)
+        added_at = None
         catalysts = []
         if isinstance(entry, dict):
             catalysts = [{"label": str(label), "strong": True,
                           "negative": False}
                          for label in (entry.get("catalysts") or [])]
-        candidates.append({"symbol": symbol, "source": "관심종목",
-                           "matches": catalysts or None})
+            raw_added = entry.get("added_at")
+            if raw_added:
+                try:
+                    added_at = datetime.fromisoformat(str(raw_added))
+                    if added_at.tzinfo is None:
+                        added_at = added_at.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    added_at = None
+        if added_at is not None and added_at < cutoff:
+            continue
+        watch_rows.append((added_at, {"symbol": symbol,
+                                      "source": "관심종목",
+                                      "matches": catalysts or None}))
+    # 날짜 없는 항목은 최근 것으로 보고 앞에, 나머지는 최신순.
+    watch_rows.sort(key=lambda row: row[0] or now, reverse=True)
+
+    surge_rows = []
     for row in (fetch_func or fetch_surge_candidates)():
+        if _valid_ticker(row.get("symbol")):
+            surge_rows.append(row)
+
+    candidates = []
+    known = set()
+
+    def add(row):
         symbol = _valid_ticker(row.get("symbol"))
         if symbol and symbol not in known:
             known.add(symbol)
             candidates.append(row)
+
+    watch_iter = iter(row for _, row in watch_rows)
+    surge_iter = iter(surge_rows)
+    watch_left = surge_left = True
+    while watch_left or surge_left:
+        if watch_left:
+            try:
+                add(next(watch_iter))
+            except StopIteration:
+                watch_left = False
+        for _ in range(2):
+            if surge_left:
+                try:
+                    add(next(surge_iter))
+                except StopIteration:
+                    surge_left = False
     return candidates
 
 
@@ -4387,6 +4434,11 @@ def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
     """
     now = now or datetime.now(timezone.utc)
     if scored is None:
+        # 주말·장외 시간에는 금요일 데이터로 같은 종목을 다시 알리게 되므로
+        # 자동 스캔은 미국 동부 평일 프리마켓~애프터마켓(04:00~20:00)만 돈다.
+        now_et = now.astimezone(ZoneInfo("America/New_York"))
+        if now_et.weekday() >= 5 or not (4 <= now_et.hour < 20):
+            return 0
         last = alerts.get("accumulation_last_scan")
         if last:
             try:
@@ -5687,6 +5739,27 @@ def self_test():
     assert check_accumulation_alerts(
         interval_alerts, accum_ctx, now=accum_now,
         fetch_func=failing_fetch) == 0
+    # 주말(2026-12-19 토요일)에는 자동 스캔이 후보 수집 자체를 하지 않는다.
+    assert check_accumulation_alerts(
+        {}, accum_ctx, now=accum_now, fetch_func=failing_fetch) == 0
+
+    # 오래된 관심종목은 매집 후보에서 빠지고, 최신 관심종목과 거래량
+    # 상위가 번갈아 배치돼 점수 상한 안에 두 쪽 다 들어온다.
+    mix_now = datetime(2026, 12, 21, 15, 0, tzinfo=timezone.utc)
+    mix_watchlist = {
+        "OLD1": {"added_at": (mix_now - timedelta(days=30)).isoformat()},
+    }
+    for i in range(20):
+        mix_watchlist[f"W{i:02d}"] = {
+            "added_at": (mix_now - timedelta(hours=i)).isoformat()}
+    mix_candidates = _accumulation_candidates(
+        accum_ctx, mix_watchlist, now=mix_now,
+        fetch_func=lambda: [{"symbol": f"S{i:02d}", "source": "거래량 상위"}
+                            for i in range(20)])
+    mix_symbols = [row["symbol"] for row in mix_candidates]
+    assert "OLD1" not in mix_symbols
+    assert mix_symbols[0] == "W00"
+    assert "S00" in mix_symbols[:10] and "W03" in mix_symbols[:10]
 
     # 가격 도달 판정 + 발송 후 삭제
     assert price_alert_reached({"direction": "above", "target": 1.50}, 1.50)
