@@ -46,6 +46,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-kor
+          python -m pip install -q Pillow
 
       - name: 봇 실행
         env:
