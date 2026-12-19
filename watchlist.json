@@ -422,6 +422,17 @@
     "source": "SEC 공시",
     "title": "8-K - Healthcare Triangle, Inc. (0001839285) (Filer)"
   },
+  "HEPS": {
+    "added_at": "2026-12-19T00:47:44.507016+00:00",
+    "catalysts": [
+      "상장폐지 결정 철회·상장 유지"
+    ],
+    "company": "D-MARKET Electronic Services & Trading",
+    "exchange": "Nasdaq",
+    "link": "https://www.globenewswire.com/news-release/2026/12/18/3424738/0/en/hepsiburada-announces-intent-to-delist-american-depositary-shares-from-nasdaq-and-deregister-with-the-sec.html",
+    "source": "GlobeNewswire",
+    "title": "Hepsiburada Announces Intent to Delist American Depositary Shares from NASDAQ and Deregister with the SEC"
+  },
   "HSCS": {
     "added_at": "2026-12-18T22:17:18.442877+00:00",
     "catalysts": [
@@ -448,6 +459,17 @@
     "source": "SEC 공시",
     "title": "8-K - HeartSciences Inc. (0001468492) (Filer)"
   },
+  "IHT": {
+    "added_at": "2026-12-19T00:47:36.903051+00:00",
+    "catalysts": [
+      "상장폐지 결정 철회·상장 유지"
+    ],
+    "company": "INNSUITES HOSPITALITY TRUST",
+    "exchange": "NYSE",
+    "link": "https://www.globenewswire.com/news-release/2026/12/18/3424752/36211/en/iht-fiscal-first-three-quarter-revenues-and-pre-depreciation-income-jump.html",
+    "source": "GlobeNewswire",
+    "title": "IHT FISCAL FIRST THREE QUARTER REVENUES AND PRE-DEPRECIATION INCOME JUMP"
+  },
   "J": {
     "added_at": "2026-12-18T22:18:38.042226+00:00",
     "catalysts": [
@@ -464,20 +486,15 @@
     "title": "8-K - Sterling Real Estate Trust (0001412502) (Filer)"
   },
   "JUNS": {
-    "added_at": "2026-12-18T22:17:21.962914+00:00",
+    "added_at": "2026-12-19T00:47:39.455431+00:00",
     "catalysts": [
-      "임상 개시·환자 등록",
-      "대규모 공급·장기 계약",
-      "인수·합병",
-      "라이선스·독점 계약",
-      "공모·유상증자 발표",
-      "역분할 발표",
-      "상장 유지 위험"
+      "독점 라이선스·글로벌 권리 계약"
     ],
     "company": "JUPITER NEUROSCIENCES, INC.",
-    "link": "https://www.sec.gov/Archives/edgar/data/1679628/000149315226057454/0001493152-26-057454-index.htm",
-    "source": "SEC 공시",
-    "title": "8-K - JUPITER NEUROSCIENCES, INC. (0001679628) (Filer)"
+    "exchange": "Nasdaq",
+    "link": "https://www.globenewswire.com/news-release/2026/12/18/3424748/0/en/pharmala-announces-termination-of-license-agreement-with-jupiter-neurosciences-and-return-of-u-s-rights-to-ala-002.html",
+    "source": "GlobeNewswire",
+    "title": "PharmAla Announces Termination of License Agreement with Jupiter Neurosciences and Return of U.S. Rights to ALA-002"
   },
   "KOD": {
     "added_at": "2026-12-18T22:18:01.581643+00:00",
@@ -911,6 +928,17 @@
     "link": "https://www.sec.gov/Archives/edgar/data/1752019/000119312526503296/0001193125-26-503296-index.htm",
     "source": "SEC 공시",
     "title": "8-K - BlackRock HPS Credit Strategies Fund (0001752019) (Filer)"
+  },
+  "TC": {
+    "added_at": "2026-12-19T00:47:54.984370+00:00",
+    "catalysts": [
+      "상장폐지 결정 철회·상장 유지"
+    ],
+    "company": "Token Cat Ltd",
+    "exchange": "Nasdaq",
+    "link": "https://www.globenewswire.com/news-release/2026/12/18/3424697/0/en/token-cat-limited-announces-receipt-of-nasdaq-minimum-bid-price-deficiency-notice.html",
+    "source": "GlobeNewswire",
+    "title": "TOKEN CAT LIMITED ANNOUNCES RECEIPT OF NASDAQ MINIMUM BID PRICE DEFICIENCY NOTICE"
   },
   "TE": {
     "added_at": "2026-12-18T22:16:18.339426+00:00",
