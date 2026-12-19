@@ -42,6 +42,11 @@ jobs:
       - name: 문법 검사
         run: python -m py_compile bot.py
 
+      - name: 거래내역 사진 OCR 설치
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-kor
+
       - name: 봇 실행
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
