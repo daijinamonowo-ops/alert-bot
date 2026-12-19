@@ -2637,19 +2637,15 @@ def _valid_ticker(token):
 
 
 COMMAND_HELP = (
-    "🤖 <b>사용할 수 있는 명령</b>\n\n"
-    "• <b>0827 ABCD</b> — 설명·급등 점수·가짜 상승·진입까지 종합 리포트\n"
+    "🤖 <b>명령은 이것만 기억하세요</b>\n\n"
+    "• <b>0827 ABCD</b> — 이 종목 전부 다: 설명·뉴스/공시·급등 점수·"
+    "가짜 상승·진입·계산·수량까지 한 번에\n"
     "• <b>0827 급등</b> — 거래량 상위 $5 미만 종목 급등 점수 순위\n"
     "• <b>0827 매집</b> — 급등 전 매집 신호 종목 순위\n"
-    "• <b>설명 ABCD</b> — 회사·현재가·최근 뉴스/공시·위험 정리\n"
-    "• <b>계산 ABCD 1.20 1000</b> — 평단가 1.20, 1000주 기준 손익·상승률\n"
-    "• <b>계산 ABCD 1.20 1000 0.90 500</b> — 0.90에 500주 추가 매수 후 새 평단\n"
-    "• <b>진짜 ABCD</b> — 거래량으로 가짜 상승 가능성 판단\n"
-    "• <b>진입 ABCD</b> — 지지·저항, ATR 손절/목표, 희석 오버행, 진입 체크리스트\n"
-    "• <b>수량 1000000 2 1.20 1.05</b> — 계좌금액·리스크%·진입가·손절가로 적정 수량\n"
-    "• <b>알림 ABCD 1.50</b> — 1.50달러 도달 시 알림\n"
-    "• <b>알림목록</b> / <b>알림삭제 ABCD</b>\n"
-    "• <b>0827</b> — 이 도움말\n\n"
+    "• <b>알림 ABCD 1.50</b> — 1.50달러 도달 시 알림\n\n"
+    "설명·진짜·진입·계산·수량은 따로 외울 필요 없어요. "
+    "<b>0827 티커</b>에 다 들어있어요.\n"
+    "급등 점수 60점 이상 종목은 자동으로 알려드려요.\n\n"
     "답장은 봇 실행 주기(최대 몇 분)에 맞춰 와요."
 )
 
@@ -3464,8 +3460,41 @@ def build_report_messages(ticker, ctx):
     third.append("• 촉매 원문이 실제 발표인지, 조건이 바뀌지 않았는지")
     third += ["", "등급은 참고용이에요. 매매 결정은 원문 확인 후 직접 하세요."]
 
+    # 4부: 계산·수량 (기존 계산/수량 명령 내용)
+    fourth = [f"🧮 <b>{esc(ticker)} 계산 · 수량</b>", ""]
+    if price:
+        fourth.append(f"• 현재가 {_fmt_price(price)} 기준 상승 가격")
+        for pct in (10, 20, 50, 100):
+            fourth.append(
+                f"  +{pct}% → {_fmt_price(price * (1 + pct / 100))}"
+                f" (1,000주면 +{_fmt_money(price * pct / 100 * 1000)})")
+        fourth.append(
+            "• 평단 계산식: (평단 × 수량 + 추가가 × 추가수량) ÷ 전체 수량")
+        fourth.append(
+            f"  예: 현재가에 1,000주 사면 {_fmt_money(price * 1000)}, "
+            f"10% 내리면 -{_fmt_money(price * 100)}")
+    else:
+        fourth.append("• 현재가를 확인하지 못해 계산할 수 없어요.")
+    fourth += ["", "📐 <b>적정 수량 예시</b>"]
+    if atr and price and price - 1.5 * atr > 0:
+        stop = price - 1.5 * atr
+        for account in (10000, 50000):
+            size = calc_position_size(account, 2, price, stop)
+            if size:
+                fourth.append(
+                    f"• 계좌 {_fmt_money(account)} · 리스크 2% · "
+                    f"손절 {_fmt_price(stop)} 기준 약 {size['shares']:,}주 "
+                    f"(포지션 {_fmt_money(size['position_value'])}, "
+                    f"최대 손실 {_fmt_money(size['max_loss'])})")
+        fourth.append(
+            "• 수량 계산식: (계좌금액 × 리스크%) ÷ (진입가 - 손절가)")
+    else:
+        fourth.append(
+            "• ATR 손절가를 계산할 수 없어 수량 예시를 만들 수 없어요. "
+            "수량 계산식: (계좌금액 × 리스크%) ÷ (진입가 - 손절가)")
+
     messages = []
-    for part in (first, second, third):
+    for part in (first, second, third, fourth):
         text = "\n".join(part)
         while len(text) > 4096:
             cut = text.rfind("\n", 0, 4096)
@@ -3798,6 +3827,22 @@ def build_surge_list_message(ctx, candidates=None, market_func=None,
             "주말이나 미국 장 마감 시간에는 순위가 비어 있을 수 있어요."
         ), None
 
+    scored = score_surge_candidates(
+        ctx, candidates, market_func=market_func, time_limit=time_limit)
+    if not scored:
+        return (
+            "🚀 <b>0827 급등</b>\n\n"
+            "거래량 상위 종목 중 Nasdaq·NYSE·NYSE American 상장이고 "
+            "$0.10 이상 $5 미만인 종목을 찾지 못했어요.\n"
+            "주말이나 미국 장 마감 시간에는 데이터가 오래됐거나 비어 있을 수 있어요."
+        ), None
+    return _format_surge_list(scored), _toss_buttons(scored[0]["ticker"])
+
+
+def score_surge_candidates(ctx, candidates, market_func=None,
+                           max_scored=None, max_lookups=None,
+                           time_limit=None):
+    """거래량 상위 후보를 거래소·가격으로 거르고 급등 점수를 계산한다."""
     get_market = market_func or (lambda ticker: _ctx_market(ctx, ticker))
     deadline = time.monotonic() + (
         SURGE_LIST_TIME_LIMIT if time_limit is None else float(time_limit))
@@ -3805,9 +3850,12 @@ def build_surge_list_message(ctx, candidates=None, market_func=None,
     lookups = 0
     exchange_passed = 0
     for candidate in candidates:
-        if len(scored) >= SURGE_LIST_MAX_SCORED:
+        if len(scored) >= (SURGE_LIST_MAX_SCORED
+                           if max_scored is None else max_scored):
             break
-        if lookups >= SURGE_LIST_MAX_LOOKUPS or time.monotonic() >= deadline:
+        if lookups >= (SURGE_LIST_MAX_LOOKUPS
+                       if max_lookups is None else max_lookups) \
+                or time.monotonic() >= deadline:
             break
         ticker = _valid_ticker(candidate.get("symbol"))
         info = ctx["by_ticker"].get(ticker, {})
@@ -3860,14 +3908,6 @@ def build_surge_list_message(ctx, candidates=None, market_func=None,
             "source": candidate.get("source") or "거래량 상위",
         })
 
-    if not scored:
-        return (
-            "🚀 <b>0827 급등</b>\n\n"
-            "거래량 상위 종목 중 Nasdaq·NYSE·NYSE American 상장이고 "
-            "$0.10 이상 $5 미만인 종목을 찾지 못했어요.\n"
-            "주말이나 미국 장 마감 시간에는 데이터가 오래됐거나 비어 있을 수 있어요."
-        ), None
-
     scored.sort(
         key=lambda row: (
             row["result"]["score"],
@@ -3875,6 +3915,11 @@ def build_surge_list_message(ctx, candidates=None, market_func=None,
         ),
         reverse=True,
     )
+    return scored
+
+
+def _format_surge_list(scored):
+    esc = lambda value: html.escape(str(value or ""))
     now_et = datetime.now(ZoneInfo("America/New_York"))
     lines = [
         "🚀 <b>0827 급등 · 거래량 상위 저가주 순위</b>",
@@ -3916,7 +3961,119 @@ def build_surge_list_message(ctx, candidates=None, market_func=None,
     message = "\n".join(lines)
     if len(message) > 4096:
         message = message[:4090].rstrip() + "…"
-    return message, _toss_buttons(scored[0]["ticker"])
+    return message
+
+
+SURGE_AUTO_THRESHOLD = float(os.environ.get("SURGE_AUTO_THRESHOLD", "60"))
+SURGE_AUTO_INTERVAL = float(os.environ.get("SURGE_AUTO_INTERVAL", "100"))
+SURGE_AUTO_RESCORE_GAP = float(
+    os.environ.get("SURGE_AUTO_RESCORE_GAP", "15"))
+
+
+def check_surge_alerts(alerts, ctx, dry_run=False, send_func=None,
+                       now=None, scored=None, fetch_func=None,
+                       market_func=None):
+    """실행마다(약 2분 주기) 급등 점수 기준 이상 종목을 자동 알림한다.
+
+    같은 종목은 미국 동부 날짜가 바뀌거나 점수가 크게 오를 때만
+    다시 알린다. 주말·장외 시간에는 보내지 않는다.
+    """
+    now = now or datetime.now(timezone.utc)
+    now_et = now.astimezone(ZoneInfo("America/New_York"))
+    if scored is None:
+        if now_et.weekday() >= 5 or not (4 <= now_et.hour < 20):
+            return 0
+        last = alerts.get("surge_last_scan")
+        if last:
+            try:
+                last_dt = datetime.fromisoformat(str(last))
+                if last_dt.tzinfo is None:
+                    last_dt = last_dt.replace(tzinfo=timezone.utc)
+                if (now - last_dt).total_seconds() < SURGE_AUTO_INTERVAL:
+                    return 0
+            except ValueError:
+                pass
+        if not dry_run:
+            alerts["surge_last_scan"] = now.isoformat()
+        try:
+            candidates = (fetch_func or fetch_surge_candidates)()
+        except Exception as e:
+            log("수집 실패", "급등 자동 스캔 후보", repr(e))
+            return 0
+        scored = score_surge_candidates(
+            ctx, candidates, market_func=market_func,
+            max_scored=10, max_lookups=30, time_limit=60)
+    today = now_et.strftime("%Y-%m-%d")
+    sent_map = alerts.get("surge_alerts")
+    if not isinstance(sent_map, dict):
+        sent_map = {}
+        alerts["surge_alerts"] = sent_map
+    qualifying = []
+    for row in scored:
+        score = row["result"]["score"]
+        if score < SURGE_AUTO_THRESHOLD:
+            continue
+        prev = sent_map.get(row["ticker"]) or {}
+        if prev.get("date") == today and \
+                score < float(prev.get("score") or 0) + SURGE_AUTO_RESCORE_GAP:
+            continue
+        qualifying.append(row)
+    if not qualifying:
+        return 0
+    esc = lambda value: html.escape(str(value or ""))
+    lines = [
+        "🚀 <b>급등 포착 알림</b>",
+        "",
+        f"급등 점수 {SURGE_AUTO_THRESHOLD:g}점 이상인 종목을 찾았어요. "
+        "같은 종목은 점수가 크게 오를 때만 다시 알려드려요.",
+        "",
+    ]
+    for row in qualifying:
+        market = row["market"]
+        result = row["result"]
+        change = market.get("change_pct")
+        change_text = (f"{change:+.1f}%" if change is not None
+                       else "등락률 확인 불가")
+        rvol = row["indicators"].get("rvol20")
+        rvol_text = f"RVOL {rvol:.2f}x" if rvol is not None else "RVOL 확인 불가"
+        toss_url = html.escape(toss_stock_url(row["ticker"]), quote=True)
+        lines.append(
+            f"<b>{esc(row['ticker'])}</b> · {esc(row['company'])} "
+            f"(<a href=\"{toss_url}\">토스</a>)")
+        lines.append(
+            f"   {esc(row['exchange'])} · {_fmt_price(market['price'])} · "
+            f"{esc(change_text)} · {esc(rvol_text)}")
+        lines.append(
+            f"   급등 점수 <b>{result['score']:.1f}점 "
+            f"({esc(result['grade'])})</b> · {esc(_surge_reason(result))}")
+    lines.extend([
+        "",
+        "점수는 확정 예측이 아니라 가능성 지표예요. "
+        "자세히 보려면 <b>0827 티커</b>라고 보내주세요.",
+    ])
+    message = "\n".join(lines)
+    if len(message) > 4096:
+        message = message[:4090].rstrip() + "…"
+    if dry_run:
+        log("DRY-RUN 급등 알림 예정",
+            ", ".join(row["ticker"] for row in qualifying))
+        print(message)
+        return len(qualifying)
+    send = send_func or send_telegram
+    try:
+        send(message, _toss_buttons(qualifying[0]["ticker"]))
+    except Exception as e:
+        log("급등 알림 전송 실패", repr(e))
+        return 0
+    for row in qualifying:
+        sent_map[row["ticker"]] = {
+            "date": today, "score": row["result"]["score"],
+            "at": now.isoformat(),
+        }
+    log("급등 알림 발송",
+        ", ".join(f"{row['ticker']} {row['result']['score']:.1f}점"
+                  for row in qualifying))
+    return len(qualifying)
 
 
 
@@ -4775,6 +4932,14 @@ def run_once(dry_run=False):
             log("매집 알림", f"{accum_fired}건 발송")
     except Exception as e:
         log("매집 자동 스캔 실패", repr(e))
+    try:
+        surge_ctx = _command_context(by_ticker, by_cik, watchlist)
+        surge_fired = check_surge_alerts(
+            alerts, surge_ctx, dry_run=dry_run)
+        if surge_fired:
+            log("급등 알림", f"{surge_fired}건 발송")
+    except Exception as e:
+        log("급등 자동 스캔 실패", repr(e))
     if not dry_run:
         persist()
 
@@ -5479,7 +5644,7 @@ def self_test():
     assert parse_command("0827 ABCD") == {"name": "종합", "ticker": "ABCD"}
     assert parse_command("0827/ABCD") == {"name": "종합", "ticker": "ABCD"}
     assert parse_command("0827abcd") == {"name": "종합", "ticker": "ABCD"}
-    assert "0827 ABCD" in COMMAND_HELP and "<b>0827</b>" in COMMAND_HELP
+    assert "0827 ABCD" in COMMAND_HELP and "0827 급등" in COMMAND_HELP
     assert parse_command("0827 급등") == {"name": "급등"}
     assert parse_command("급등") == {"name": "급등"}
     assert parse_command("/급등") == {"name": "급등"}
@@ -5572,7 +5737,16 @@ def self_test():
     assert "항목별 점수" in joined_report and "가짜 상승 가능성" in joined_report
     assert "진입 체크리스트" in joined_report and "결론" in joined_report
     assert "확정 예측이 아니라 가능성 지표" in joined_report
+    assert "계산 · 수량" in joined_report and "+100%" in joined_report
+    assert "적정 수량 예시" in joined_report
+    assert "최근 뉴스·공시 촉매" in joined_report
     assert all(len(one) <= 4096 for one in reply)
+    # 도움말은 단순하게, 기존 명령은 호환 유지
+    assert "0827 티커</b>에 다 들어있어요" in COMMAND_HELP
+    assert "설명 ABCD" not in COMMAND_HELP
+    assert "수량 1000000" not in COMMAND_HELP
+    assert parse_command("설명 ABCD")["name"] == "설명"
+    assert parse_command("계산 ABCD 1.20 1000")["name"] == "계산"
     reply, _ = handle_command(parse_command("설명 ZZZZ"), cmd_alerts, cmd_ctx)
     assert "찾지 못했어요" in reply
 
@@ -5641,6 +5815,53 @@ def self_test():
     error_reply, error_buttons = build_surge_list_message(
         surge_ctx, fetch_func=failing_fetch)
     assert "가져오지 못했어요" in error_reply and error_buttons is None
+
+    # 자동 급등 포착: 60점 이상 알림, 같은 날 반복 방지, 점수 급등 시 재알림
+    surge_scored = score_surge_candidates(
+        surge_ctx, surge_candidates,
+        market_func=lambda ticker: surge_markets[ticker])
+    assert surge_scored and surge_scored[0]["ticker"] == "ABCD"
+    surge_sent = []
+    surge_alerts = {}
+    surge_now = datetime(2026, 12, 21, 15, 0, tzinfo=timezone.utc)  # 월요일
+    # 픽스처 점수가 기준 미만이어도 dedupe 로직을 검증할 수 있게
+    # 기준을 임시로 낮춘다.
+    saved_threshold = globals()["SURGE_AUTO_THRESHOLD"]
+    globals()["SURGE_AUTO_THRESHOLD"] = 0
+    try:
+        assert check_surge_alerts(
+            surge_alerts, surge_ctx, now=surge_now, scored=surge_scored,
+            send_func=lambda m, b=None: surge_sent.append(m)) >= 1
+        assert "급등 포착 알림" in surge_sent[-1]
+        sent_count = len(surge_sent)
+        assert check_surge_alerts(
+            surge_alerts, surge_ctx, now=surge_now, scored=surge_scored,
+            send_func=lambda m, b=None: surge_sent.append(m)) == 0
+        assert len(surge_sent) == sent_count
+        # 점수가 크게 오르면 같은 날에도 다시 알린다.
+        boosted = [dict(row) for row in surge_scored]
+        boosted[0] = dict(boosted[0], result=dict(
+            boosted[0]["result"],
+            score=boosted[0]["result"]["score"] + 20))
+        assert check_surge_alerts(
+            surge_alerts, surge_ctx, now=surge_now, scored=boosted,
+            send_func=lambda m, b=None: surge_sent.append(m)) == 1
+        # 다음 날에는 다시 알릴 수 있다.
+        assert check_surge_alerts(
+            surge_alerts, surge_ctx,
+            now=surge_now + timedelta(days=1), scored=surge_scored,
+            send_func=lambda m, b=None: surge_sent.append(m)) >= 1
+    finally:
+        globals()["SURGE_AUTO_THRESHOLD"] = saved_threshold
+    # 스캔 간격 안이면 후보 수집을 하지 않는다.
+    assert check_surge_alerts(
+        {"surge_last_scan": surge_now.isoformat()}, surge_ctx,
+        now=surge_now, fetch_func=failing_fetch) == 0
+    # 주말(2026-12-19 토요일)에는 자동 스캔을 하지 않는다.
+    assert check_surge_alerts(
+        {}, surge_ctx,
+        now=datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc),
+        fetch_func=failing_fetch) == 0
 
 
     # 0827 매집: 조용한 매집은 고득점, 이미 급등/Distribution은 감점
