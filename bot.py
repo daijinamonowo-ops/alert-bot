@@ -2737,8 +2737,8 @@ COMMAND_HELP = (
     "🤖 <b>명령은 이것만 기억하세요</b>\n\n"
     "• <b>0827 ABCD</b> — 이 종목 전부 다: 설명·뉴스/공시·급등 점수·"
     "가짜 상승·진입·계산·수량까지 한 번에\n"
-    "• <b>0827 급등</b> — 거래량 상위 $5 미만 종목 급등 점수 순위\n"
-    "• <b>0827 매집</b> — 급등 전 매집 신호 종목 순위\n"
+    "• <b>0827 매집</b> — 급등 전 매집·차트 신호 종목 순위 (핵심)\n"
+    "• <b>0827 급등</b> — 이미 오른 종목 확인용 거래량 순위\n"
     "• <b>알림 ABCD 1.50</b> — 1.50달러 도달 시 알림\n"
     "• <b>거래내역 사진</b>을 보내면 원금·플러스·마이너스·총합을 정리해요\n\n"
     "설명·진짜·진입·계산·수량은 따로 외울 필요 없어요. "
@@ -3498,6 +3498,15 @@ def build_report_messages(ticker, ctx):
         second.extend(f"• {esc(reason)}" for reason in fake_reasons)
     else:
         second.append("• 뚜렷한 분산 신호는 확인되지 않았어요.")
+    accum = accumulation_score(market, ind, matches if items else None, points)
+    chart = accum.get("chart") or chart_analysis(market)
+    second += ["", "🕵️ <b>급등 전 매집 점수</b>",
+               f"<b>{accum['score']:.1f}점 / 100 · {esc(accum['grade'])}</b>"]
+    accum_reasons = _accumulation_reasons(accum, limit=4)
+    if accum_reasons:
+        second.extend(f"• {esc(reason)}" for reason in accum_reasons)
+    second += ["", "📈 <b>차트 분석</b>"]
+    second.extend(f"• {esc(line)}" for line in chart_summary_lines(chart))
     second += ["", "점수는 확정 예측이 아니라 가능성 지표예요. 원문과 함께 보세요."]
 
     # 3부: 지지·저항·ATR·오버행·체크리스트·결론
@@ -4192,6 +4201,334 @@ ACCUM_AUTO_INTERVAL = float(os.environ.get("ACCUM_AUTO_INTERVAL", "1800"))
 ACCUM_WATCHLIST_MAX_AGE_DAYS = float(os.environ.get("ACCUM_WATCHLIST_MAX_AGE_DAYS", "14"))
 
 
+
+def _clean_bars(market):
+    bars = []
+    for b in market.get("bars") or []:
+        try:
+            bars.append({
+                "o": float(b["o"]) if b.get("o") is not None else float(b["c"]),
+                "h": float(b["h"]), "l": float(b["l"]),
+                "c": float(b["c"]), "v": float(b.get("v") or 0),
+            })
+        except (KeyError, TypeError, ValueError):
+            continue
+    price = market.get("price")
+    high, low = market.get("day_high"), market.get("day_low")
+    if price and high and low:
+        bars.append({
+            "o": float(market.get("day_open") or price), "h": float(high),
+            "l": float(low), "c": float(market.get("day_close") or price),
+            "v": float(market.get("volume") or 0),
+        })
+    return bars
+
+
+def _ema_series(values, period):
+    if not values:
+        return []
+    k = 2 / (period + 1)
+    out = [float(values[0])]
+    for value in values[1:]:
+        out.append(float(value) * k + out[-1] * (1 - k))
+    return out
+
+
+def _rsi(closes, period=14):
+    if len(closes) < period + 1:
+        return None
+    gains, losses = [], []
+    for i in range(1, len(closes)):
+        diff = closes[i] - closes[i - 1]
+        gains.append(max(diff, 0.0))
+        losses.append(max(-diff, 0.0))
+    avg_gain = sum(gains[:period]) / period
+    avg_loss = sum(losses[:period]) / period
+    for i in range(period, len(gains)):
+        avg_gain = (avg_gain * (period - 1) + gains[i]) / period
+        avg_loss = (avg_loss * (period - 1) + losses[i]) / period
+    if avg_loss == 0:
+        return 100.0 if avg_gain > 0 else 50.0
+    return 100 - 100 / (1 + avg_gain / avg_loss)
+
+
+def _candle_pattern(bars):
+    if not bars:
+        return None, 0
+    bar = bars[-1]
+    body = abs(bar["c"] - bar["o"])
+    span = bar["h"] - bar["l"]
+    if span <= 0:
+        return None, 0
+    upper = bar["h"] - max(bar["o"], bar["c"])
+    lower = min(bar["o"], bar["c"]) - bar["l"]
+    if len(bars) >= 2:
+        prev = bars[-2]
+        if (prev["c"] < prev["o"] and bar["c"] > bar["o"]
+                and bar["c"] >= prev["o"] and bar["o"] <= prev["c"]):
+            return "상승 장악형(전일 하락봉을 감싸는 양봉)", 4
+    if lower >= body * 2 and upper <= body and body / span <= 0.35:
+        return "망치형(아래꼬리가 길어 저가 매수 유입)", 4
+    if upper >= body * 2 and lower <= body and body / span <= 0.35:
+        return "유성형(위꼬리가 길어 고가 매도 압력)", 0
+    if body / span <= 0.1:
+        return "도지(방향 결정 대기)", 2
+    if bar["c"] > bar["o"] and body / span >= 0.7:
+        return "강한 양봉(몸통이 큼)", 3
+    return None, 1
+
+
+def chart_analysis(market):
+    """일봉 차트 분석: EMA·RSI·MACD·볼린저·박스권·거래량 집중·패턴.
+
+    봉이 부족하면 빈 dict를 돌려준다. 점수 재료(subscores)는
+    매집 점수에서 그대로 쓴다.
+    """
+    bars = _clean_bars(market)
+    if len(bars) < 10:
+        return {}
+    closes = [b["c"] for b in bars]
+    price = float(market["price"]) if market.get("price") else closes[-1]
+    chart = {"bars": len(bars)}
+
+    ema5 = _ema_series(closes, 5)
+    ema20 = _ema_series(closes, 20)
+    ema50 = _ema_series(closes, 50) if len(closes) >= 30 else []
+    chart["ema5"], chart["ema20"] = ema5[-1], ema20[-1]
+    chart["ema50"] = ema50[-1] if ema50 else None
+    slope_ref = ema20[-6] if len(ema20) >= 6 else ema20[0]
+    chart["ema20_slope_pct"] = (ema20[-1] / slope_ref - 1) * 100 if slope_ref else 0.0
+    trend_points = 0.0
+    trend_bits = []
+    if price > ema20[-1]:
+        trend_points += 2.5
+        trend_bits.append("가격이 EMA20 위")
+    if ema5[-1] > ema20[-1]:
+        trend_points += 2.5
+        trend_bits.append("EMA5>EMA20")
+    if ema50 and ema20[-1] > ema50[-1]:
+        trend_points += 2.0
+        trend_bits.append("EMA20>EMA50")
+    elif not ema50:
+        trend_points += 1.0
+    if chart["ema20_slope_pct"] > 0:
+        trend_points += 1.0
+        trend_bits.append("EMA20 우상향")
+    if ema50 and ema5[-1] > ema20[-1] > ema50[-1]:
+        chart["trend_label"] = "정배열 상승 추세"
+    elif price > ema20[-1] and chart["ema20_slope_pct"] > 0:
+        chart["trend_label"] = "단기 상승 전환"
+    elif price < ema20[-1] and chart["ema20_slope_pct"] < 0:
+        chart["trend_label"] = "하락 추세"
+    else:
+        chart["trend_label"] = "횡보·혼조"
+    chart["trend_detail"] = " · ".join(trend_bits) or "EMA 기준 우위 없음"
+
+    rsi = _rsi(closes)
+    chart["rsi"] = rsi
+    macd_line = [a - b for a, b in zip(_ema_series(closes, 12),
+                                       _ema_series(closes, 26))]
+    signal = _ema_series(macd_line, 9)
+    hist = [a - b for a, b in zip(macd_line, signal)]
+    chart["macd_hist"] = hist[-1]
+    chart["macd_hist_rising"] = len(hist) >= 3 and hist[-1] > hist[-2] > hist[-3]
+    chart["macd_above_signal"] = macd_line[-1] > signal[-1]
+    momentum_points = 0.0
+    if rsi is not None:
+        if 45 <= rsi <= 65:
+            momentum_points += 4.0
+        elif 35 <= rsi < 45 or 65 < rsi <= 75:
+            momentum_points += 2.5
+        elif 25 <= rsi < 35:
+            momentum_points += 1.5
+        elif rsi > 75:
+            momentum_points += 0.5
+    if chart["macd_above_signal"]:
+        momentum_points += 2.0
+    if chart["macd_hist_rising"]:
+        momentum_points += 2.0
+    elif hist[-1] > 0:
+        momentum_points += 1.0
+
+    # 볼린저밴드(20, 2) 폭과 스퀴즈(폭이 최근 구간 하위인지)
+    widths = []
+    for i in range(19, len(closes)):
+        window = closes[i - 19:i + 1]
+        mean = sum(window) / 20
+        var = sum((x - mean) ** 2 for x in window) / 20
+        sd = var ** 0.5
+        widths.append((4 * sd / mean * 100) if mean else 0.0)
+    if widths:
+        window = closes[-20:]
+        mean = sum(window) / len(window)
+        sd = (sum((x - mean) ** 2 for x in window) / len(window)) ** 0.5
+        upper, lower = mean + 2 * sd, mean - 2 * sd
+        chart["bb_width_pct"] = widths[-1]
+        chart["bb_upper"], chart["bb_lower"] = upper, lower
+        chart["bb_pct_b"] = ((price - lower) / (upper - lower)
+                             if upper > lower else 0.5)
+        recent_widths = widths[-40:]
+        chart["bb_width_percentile"] = (
+            sum(1 for w in recent_widths if w <= widths[-1])
+            / len(recent_widths) * 100)
+        chart["bb_squeeze"] = chart["bb_width_percentile"] <= 25
+        chart["bb_upper_distance_pct"] = (upper / price - 1) * 100 if price else None
+    # 당일 미완성 봉은 ATR 축소 판정을 왜곡하므로 제외한다.
+    atr_recent = compute_atr(bars[-7:-1])
+    atr_long = compute_atr(bars[-27:-6]) if len(bars) < 47 \
+        else compute_atr(bars[-47:-26])
+    chart["atr_contraction"] = (atr_recent / atr_long
+                                if atr_recent and atr_long else None)
+    squeeze_points = 0.0
+    if chart.get("bb_squeeze"):
+        squeeze_points += 4.0
+    elif chart.get("bb_width_percentile") is not None \
+            and chart["bb_width_percentile"] <= 45:
+        squeeze_points += 2.0
+    if chart["atr_contraction"] is not None:
+        if chart["atr_contraction"] <= 0.7:
+            squeeze_points += 4.0
+        elif chart["atr_contraction"] <= 0.9:
+            squeeze_points += 2.5
+        elif chart["atr_contraction"] <= 1.1:
+            squeeze_points += 1.0
+
+    # 20일 박스권 위치와 지지·저항 거리
+    box = bars[-20:]
+    box_high = max(b["h"] for b in box)
+    box_low = min(b["l"] for b in box)
+    chart["box_high"], chart["box_low"] = box_high, box_low
+    chart["box_position_pct"] = (
+        (price - box_low) / (box_high - box_low) * 100
+        if box_high > box_low else 50.0)
+    pos = chart["box_position_pct"]
+    chart["box_label"] = ("박스 상단" if pos >= 70 else
+                          "박스 중단" if pos >= 35 else "박스 하단")
+    chart["resistance_distance_pct"] = (box_high / price - 1) * 100 if price else None
+    chart["support_distance_pct"] = (price / box_low - 1) * 100 if box_low else None
+    if 60 <= pos <= 92:
+        box_points = 6.0
+    elif 92 < pos <= 105 or 45 <= pos < 60:
+        box_points = 4.0
+    elif 30 <= pos < 45:
+        box_points = 2.5
+    elif pos > 105:
+        box_points = 1.0
+    else:
+        box_points = 1.5
+
+    # 거래량 프로파일 대용: 가격대별 거래량 집중 구간(POC)
+    if box_high > box_low:
+        bins = [0.0] * 10
+        for b in box:
+            typical = (b["h"] + b["l"] + b["c"]) / 3
+            idx = min(9, max(0, int((typical - box_low)
+                                    / (box_high - box_low) * 10)))
+            bins[idx] += b["v"]
+        poc_idx = max(range(10), key=lambda i: bins[i])
+        chart["poc_price"] = box_low + (box_high - box_low) * (poc_idx + 0.5) / 10
+        total_vol = sum(bins)
+        chart["poc_concentration_pct"] = (
+            bins[poc_idx] / total_vol * 100 if total_vol else None)
+        chart["above_poc"] = price >= chart["poc_price"]
+
+    # 추세선: 최근 20일 고점·저점 회귀선까지 거리
+    def _regression_last(values):
+        n = len(values)
+        xs = list(range(n))
+        mx, my = sum(xs) / n, sum(values) / n
+        denom = sum((x - mx) ** 2 for x in xs)
+        slope = (sum((x - mx) * (y - my) for x, y in zip(xs, values)) / denom
+                 if denom else 0.0)
+        return my + slope * (n - 1 - mx), slope
+
+    resist_line, resist_slope = _regression_last([b["h"] for b in box])
+    support_line, support_slope = _regression_last([b["l"] for b in box])
+    chart["trendline_resistance"] = resist_line
+    chart["trendline_distance_pct"] = (
+        (resist_line / price - 1) * 100 if price else None)
+    chart["support_slope_up"] = support_slope > 0
+    chart["resistance_slope_down"] = resist_slope < 0
+
+    pattern, pattern_points = _candle_pattern(bars)
+    chart["candle_pattern"] = pattern
+    chart["subscores"] = {
+        "trend": (round(min(trend_points, 8.0), 1), 8.0),
+        "momentum": (round(min(momentum_points, 8.0), 1), 8.0),
+        "squeeze": (round(min(squeeze_points, 8.0), 1), 8.0),
+        "box": (round(box_points, 1), 6.0),
+        "pattern": (float(pattern_points), 4.0),
+    }
+    total = sum(v[0] for v in chart["subscores"].values())
+    maximum = sum(v[1] for v in chart["subscores"].values())
+    chart["chart_score"] = round(total / maximum * 100, 1) if maximum else 0.0
+    if chart["chart_score"] >= 70:
+        chart["conclusion"] = "돌파 준비 구간으로 보여요"
+    elif chart["chart_score"] >= 50:
+        chart["conclusion"] = "방향이 잡히는 중이에요"
+    elif chart["chart_score"] >= 35:
+        chart["conclusion"] = "아직 확인이 더 필요해요"
+    else:
+        chart["conclusion"] = "차트만으로는 약해요"
+    return chart
+
+
+def chart_summary_lines(chart):
+    """차트 분석 요약을 한국어 줄 목록으로 돌려준다(HTML 없음)."""
+    if not chart:
+        return ["일봉 자료가 부족해 차트 분석을 할 수 없어요."]
+    lines = []
+    ema_text = f"EMA5 {_fmt_price(chart['ema5'])} · EMA20 {_fmt_price(chart['ema20'])}"
+    if chart.get("ema50"):
+        ema_text += f" · EMA50 {_fmt_price(chart['ema50'])}"
+    lines.append(f"추세: {chart['trend_label']} ({ema_text}, "
+                 f"EMA20 기울기 {chart['ema20_slope_pct']:+.1f}%)")
+    momentum = []
+    if chart.get("rsi") is not None:
+        rsi = chart["rsi"]
+        label = ("과열" if rsi > 75 else "강함" if rsi >= 55 else
+                 "중립" if rsi >= 45 else "약함" if rsi >= 30 else "과매도")
+        momentum.append(f"RSI {rsi:.0f}({label})")
+    momentum.append("MACD 히스토그램 상승 중" if chart.get("macd_hist_rising")
+                    else "MACD 시그널 위" if chart.get("macd_above_signal")
+                    else "MACD 시그널 아래")
+    lines.append("모멘텀: " + " · ".join(momentum))
+    volatility = []
+    if chart.get("bb_width_pct") is not None:
+        volatility.append(
+            f"볼린저밴드 폭 {chart['bb_width_pct']:.1f}%"
+            + (" (스퀴즈: 폭 축소)" if chart.get("bb_squeeze") else ""))
+        if chart.get("bb_upper_distance_pct") is not None:
+            volatility.append(
+                f"상단밴드까지 {chart['bb_upper_distance_pct']:+.1f}%")
+    if chart.get("atr_contraction") is not None:
+        volatility.append(f"ATR 축소 비율 {chart['atr_contraction']:.2f}x")
+    if volatility:
+        lines.append("변동성: " + " · ".join(volatility))
+    position = (f"위치: 20일 {chart['box_label']} "
+                f"({chart['box_position_pct']:.0f}% 지점)")
+    if chart.get("resistance_distance_pct") is not None:
+        position += f" · 저항까지 {chart['resistance_distance_pct']:+.1f}%"
+    if chart.get("support_distance_pct") is not None:
+        position += f" · 지지 위 +{chart['support_distance_pct']:.1f}%"
+    lines.append(position)
+    if chart.get("poc_price"):
+        lines.append(
+            f"거래량 집중 가격대(POC) 약 {_fmt_price(chart['poc_price'])}"
+            + (f" · 집중도 {chart['poc_concentration_pct']:.0f}%"
+               if chart.get("poc_concentration_pct") is not None else "")
+            + (" · 현재가가 그 위라 지지로 작용 가능"
+               if chart.get("above_poc") else " · 현재가가 그 아래라 저항 가능"))
+    if chart.get("trendline_distance_pct") is not None:
+        lines.append(
+            f"추세선 저항까지 {chart['trendline_distance_pct']:+.1f}%"
+            + (" · 저점 추세선 우상향" if chart.get("support_slope_up") else ""))
+    lines.append("캔들 패턴: " + (chart.get("candle_pattern")
+                                  or "뚜렷한 패턴 없음"))
+    lines.append(f"차트 종합: {chart['chart_score']:.0f}점 · {chart['conclusion']}")
+    return lines
+
+
 def accumulation_score(market, indicators=None, matches=None,
                        overhang_points=None, scheduled_catalyst=False):
     """급등 전 매집 점수(0~100). 이미 크게 오른 종목은 감점한다.
@@ -4379,15 +4716,44 @@ def accumulation_score(market, indicators=None, matches=None,
             earned = 0
         add("가격 아직 조용함", earned, 4, f"당일 {change:+.1f}%")
 
+    # 차트 분석: 추세·모멘텀·변동성 축소·박스권 위치·캔들 패턴
+    chart = chart_analysis(market)
+    if not chart:
+        excluded.append("차트 분석")
+    else:
+        sub = chart["subscores"]
+        add("차트 추세(EMA 배열)", sub["trend"][0], sub["trend"][1],
+            f"{chart['trend_label']} · {chart['trend_detail']}")
+        rsi_text = f"RSI {chart['rsi']:.0f}" if chart.get("rsi") is not None else "RSI 확인 불가"
+        add("차트 모멘텀(RSI·MACD)", sub["momentum"][0], sub["momentum"][1],
+            rsi_text + (" · MACD 히스토그램 상승" if chart.get("macd_hist_rising")
+                        else " · MACD 시그널 위" if chart.get("macd_above_signal")
+                        else " · MACD 시그널 아래"))
+        squeeze_detail = []
+        if chart.get("bb_squeeze"):
+            squeeze_detail.append("볼린저 스퀴즈")
+        if chart.get("atr_contraction") is not None:
+            squeeze_detail.append(f"ATR 축소 {chart['atr_contraction']:.2f}x")
+        add("변동성 축소(볼린저·ATR)", sub["squeeze"][0], sub["squeeze"][1],
+            " · ".join(squeeze_detail) or "축소 미확인")
+        add("박스권 위치·저항 거리", sub["box"][0], sub["box"][1],
+            f"20일 {chart['box_label']} {chart['box_position_pct']:.0f}% 지점"
+            + (f" · 저항까지 {chart['resistance_distance_pct']:+.1f}%"
+               if chart.get("resistance_distance_pct") is not None else ""))
+        add("캔들 패턴", sub["pattern"][0], sub["pattern"][1],
+            chart.get("candle_pattern") or "뚜렷한 패턴 없음")
+
     penalties = []
     if ind.get("distribution"):
         penalties.append(("Distribution(분산 의심)", 20,
                           "거래량 폭증인데 하락/저가 마감"))
     if change is not None and change >= 20:
-        penalties.append(("이미 급등", 25,
+        penalties.append(("이미 급등", 35,
                           f"당일 {change:+.1f}%로 급등 후 구간"))
     elif change is not None and change >= 15:
-        penalties.append(("상승 과열", 10, f"당일 {change:+.1f}%"))
+        penalties.append(("상승 과열", 15, f"당일 {change:+.1f}%"))
+    elif change is not None and change >= 10:
+        penalties.append(("이미 상승 진행", 5, f"당일 {change:+.1f}%"))
     if rvol is not None and rvol > 10:
         penalties.append(("RVOL 과열", 8, f"RVOL {rvol:.1f}x"))
     if price and overhang_points:
@@ -4430,6 +4796,7 @@ def accumulation_score(market, indicators=None, matches=None,
         "components": components, "penalties": penalties,
         "excluded": excluded, "raw": round(earned_total, 1),
         "available_max": available_max, "normalized": round(normalized, 1),
+        "chart": chart,
     }
 
 
@@ -4628,6 +4995,18 @@ def _format_accumulation_rows(scored, esc):
             lines.append("   " + esc(" · ".join(reasons[:2])))
             if len(reasons) > 2:
                 lines.append("   " + esc(" · ".join(reasons[2:])))
+        chart = result.get("chart") or {}
+        if chart:
+            chart_bits = [f"차트 {chart['chart_score']:.0f}점",
+                          chart["trend_label"], chart["box_label"]]
+            if chart.get("rsi") is not None:
+                chart_bits.append(f"RSI {chart['rsi']:.0f}")
+            if chart.get("bb_squeeze"):
+                chart_bits.append("볼린저 스퀴즈")
+            if chart.get("candle_pattern"):
+                chart_bits.append(chart["candle_pattern"].split("(")[0])
+            lines.append("   📈 " + esc(" · ".join(chart_bits))
+                         + " — " + esc(chart["conclusion"]))
     return lines
 
 
@@ -6027,6 +6406,7 @@ def self_test():
     assert "계산 · 수량" in joined_report and "+100%" in joined_report
     assert "적정 수량 예시" in joined_report
     assert "최근 뉴스·공시 촉매" in joined_report
+    assert "차트 분석" in joined_report and "급등 전 매집 점수" in joined_report
     assert all(len(one) <= 4096 for one in reply)
     # 도움말은 단순하게, 기존 명령은 호환 유지
     assert "0827 티커</b>에 다 들어있어요" in COMMAND_HELP
@@ -6185,6 +6565,53 @@ def self_test():
     dist_result = accumulation_score(market4, ind4, matches, [])
     assert any("Distribution" in kind for kind, _, _ in dist_result["penalties"])
     assert dist_result["score"] < quiet_result["score"]
+    # 차트 분석: EMA 배열·RSI·MACD·볼린저 스퀴즈·박스권·캔들 패턴
+    chart_bars = []
+    for i in range(60):
+        # 앞부분은 흔들리고 뒷부분은 좁게 횡보해 변동성이 축소된다.
+        spread = 0.08 if i < 35 else 0.012
+        base = 0.90 + i * 0.002
+        swing = 0.05 if i < 35 else 0.002
+        chart_bars.append({
+            "o": base, "h": base + spread, "l": base - spread,
+            "c": base + (swing if i % 2 else -swing),
+            "v": 300000, "vw": base,
+        })
+    chart_market = dict(quiet_market, price=1.03, change_pct=1.0,
+                        day_open=1.02, day_high=1.04, day_low=0.94,
+                        day_close=1.03, bars=chart_bars)
+    chart = chart_analysis(chart_market)
+    assert chart["ema5"] > chart["ema20"] > chart["ema50"]
+    assert chart["trend_label"] == "정배열 상승 추세"
+    assert chart["rsi"] is not None and 0 <= chart["rsi"] <= 100
+    assert chart["macd_hist"] is not None
+    assert chart["bb_squeeze"] and chart["bb_width_percentile"] <= 25
+    assert chart["atr_contraction"] is not None and chart["atr_contraction"] < 1
+    assert chart["box_label"] in ("박스 상단", "박스 중단", "박스 하단")
+    assert chart["poc_price"] and chart["trendline_distance_pct"] is not None
+    assert chart["candle_pattern"] and "망치형" in chart["candle_pattern"]
+    chart_lines = chart_summary_lines(chart)
+    joined_chart = " ".join(chart_lines)
+    for keyword in ("추세", "RSI", "MACD", "볼린저", "박스", "POC",
+                    "추세선", "캔들 패턴", "차트 종합"):
+        assert keyword in joined_chart, keyword
+    # 상승 장악형·도지 패턴
+    engulfing = _candle_pattern([
+        {"o": 1.10, "h": 1.12, "l": 1.00, "c": 1.02, "v": 1},
+        {"o": 1.01, "h": 1.13, "l": 1.00, "c": 1.11, "v": 1},
+    ])
+    assert "장악형" in engulfing[0] and engulfing[1] == 4
+    doji = _candle_pattern([
+        {"o": 1.00, "h": 1.05, "l": 0.95, "c": 1.001, "v": 1}])
+    assert "도지" in doji[0]
+    assert chart_analysis({"price": 1.0, "bars": chart_bars[:5]}) == {}
+    # 매집 점수에 차트 항목이 반영되고 결과에 차트가 실린다.
+    chart_labels = [label for label, *_ in quiet_result["components"]]
+    assert any("차트 추세" in label for label in chart_labels)
+    assert any("변동성 축소" in label for label in chart_labels)
+    assert quiet_result["chart"]["chart_score"] >= 0
+    assert COMMAND_HELP.index("0827 매집") < COMMAND_HELP.index("0827 급등")
+
     overhang_result = accumulation_score(
         quiet_market, quiet_ind, matches, [("워런트 행사가", 1.15)])
     assert overhang_result["score"] < quiet_result["score"]
@@ -6214,6 +6641,7 @@ def self_test():
     assert "<b>1. ABCD</b>" in accum_reply and "매집 점수" in accum_reply
     assert "QRST" not in accum_reply and "EFGH" not in accum_reply
     assert "확률이 아니라 가능성" in accum_reply
+    assert "📈 차트" in accum_reply
     assert "tossinvest.com/stocks/ABCD/order" in accum_reply
     assert accum_buttons and "ABCD" in accum_buttons[0]["url"]
     assert len(accum_reply) <= 4096
