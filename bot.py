@@ -2639,6 +2639,7 @@ def _valid_ticker(token):
 COMMAND_HELP = (
     "🤖 <b>사용할 수 있는 명령</b>\n\n"
     "• <b>0827 ABCD</b> — 설명·급등 점수·가짜 상승·진입까지 종합 리포트\n"
+    "• <b>0827 급등</b> — 거래량 상위 $5 미만 종목 급등 점수 순위\n"
     "• <b>설명 ABCD</b> — 회사·현재가·최근 뉴스/공시·위험 정리\n"
     "• <b>계산 ABCD 1.20 1000</b> — 평단가 1.20, 1000주 기준 손익·상승률\n"
     "• <b>계산 ABCD 1.20 1000 0.90 500</b> — 0.90에 500주 추가 매수 후 새 평단\n"
@@ -2657,6 +2658,8 @@ def parse_command(text):
     raw = re.sub(r"\s+", " ", str(text or "")).strip()
     if not raw:
         return None
+    if re.fullmatch(r"(?:0827(?:\s+|/)?)?급등", raw) or raw == "/급등":
+        return {"name": "급등"}
     report_match = re.fullmatch(
         r"0827(?:\s+|/)?(\$?[A-Za-z][A-Za-z0-9.\-]{0,9})?", raw)
     if report_match:
@@ -3679,12 +3682,247 @@ def price_alert_reached(alert, price):
     return float(price) >= float(alert["target"])
 
 
+
+# ============================================================
+# 0827 급등: 거래량 상위 종목 급등 점수 순위
+# ============================================================
+SURGE_LIST_MAX_SCORED = int(os.environ.get("SURGE_LIST_MAX_SCORED", "15"))
+SURGE_LIST_MAX_LOOKUPS = int(os.environ.get("SURGE_LIST_MAX_LOOKUPS", "50"))
+SURGE_LIST_TIME_LIMIT = float(os.environ.get("SURGE_LIST_TIME_LIMIT", "90"))
+
+
+def parse_most_actives_response(data):
+    """Alpaca Screener most-actives 응답을 후보 목록으로 바꾼다."""
+    rows = []
+    seen = set()
+    items = data.get("most_actives") if isinstance(data, dict) else None
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        symbol = _valid_ticker(item.get("symbol"))
+        if not symbol or symbol in seen:
+            continue
+        seen.add(symbol)
+        rows.append({
+            "symbol": symbol,
+            "volume": item.get("volume"),
+            "trade_count": item.get("trade_count"),
+            "source": "거래량 상위",
+        })
+    return rows
+
+
+def parse_movers_response(data):
+    """Alpaca Screener movers 응답에서 상승률 상위만 후보로 뽑는다."""
+    rows = []
+    seen = set()
+    items = data.get("gainers") if isinstance(data, dict) else None
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        symbol = _valid_ticker(item.get("symbol"))
+        if not symbol or symbol in seen:
+            continue
+        seen.add(symbol)
+        rows.append({
+            "symbol": symbol,
+            "volume": item.get("volume"),
+            "trade_count": item.get("trade_count"),
+            "percent_change": item.get("percent_change"),
+            "source": "상승률 상위",
+        })
+    return rows
+
+
+def fetch_surge_candidates():
+    """거래량 상위 100개를 가져오고, 가능하면 상승률 상위를 보조로 합친다."""
+    data = _alpaca_get(
+        "/v1beta1/screener/stocks/most-actives?by=volume&top=100")
+    candidates = parse_most_actives_response(data)
+    known = {row["symbol"] for row in candidates}
+    try:
+        movers = _alpaca_get("/v1beta1/screener/stocks/movers?top=50")
+        for row in parse_movers_response(movers):
+            if row["symbol"] not in known:
+                candidates.append(row)
+                known.add(row["symbol"])
+    except Exception as e:
+        # 보조 자료 실패는 거래량 상위 결과만으로 계속한다.
+        log("수집 실패", "Alpaca movers", repr(e))
+    return candidates
+
+
+def _surge_reason(result):
+    """급등 점수 항목 중 기여도가 큰 근거를 한 줄로 요약한다."""
+    components = sorted(
+        result.get("components") or [],
+        key=lambda item: (item[1] / item[2] if item[2] else 0, item[1]),
+        reverse=True,
+    )
+    reasons = []
+    for label, earned, maximum, detail in components:
+        if earned <= 0 or not maximum or earned / maximum < 0.5:
+            continue
+        short_label = re.sub(r"\(.*\)", "", label).strip()
+        reasons.append(f"{short_label} {detail}")
+        if len(reasons) >= 2:
+            break
+    if result.get("penalties"):
+        kind, penalty, _detail = result["penalties"][0]
+        reasons.append(f"{kind} -{penalty:g}점")
+    return " · ".join(reasons) if reasons else "뚜렷한 급등 근거는 약해요"
+
+
+def build_surge_list_message(ctx, candidates=None, market_func=None,
+                             fetch_func=None, time_limit=None):
+    """거래량 상위 후보를 거래소·가격으로 거르고 급등 점수순으로 보여준다."""
+    esc = lambda value: html.escape(str(value or ""))
+    if candidates is None:
+        try:
+            candidates = (fetch_func or fetch_surge_candidates)()
+        except Exception as e:
+            log("수집 실패", "Alpaca most-actives", repr(e))
+            return (
+                "🚀 <b>0827 급등</b>\n\n"
+                "거래량 상위 종목을 가져오지 못했어요. "
+                "잠시 뒤 다시 보내주세요."
+            ), None
+    if not candidates:
+        return (
+            "🚀 <b>0827 급등</b>\n\n"
+            "지금은 거래량 상위 종목 데이터가 없어요. "
+            "주말이나 미국 장 마감 시간에는 순위가 비어 있을 수 있어요."
+        ), None
+
+    get_market = market_func or (lambda ticker: _ctx_market(ctx, ticker))
+    deadline = time.monotonic() + (
+        SURGE_LIST_TIME_LIMIT if time_limit is None else float(time_limit))
+    scored = []
+    lookups = 0
+    exchange_passed = 0
+    for candidate in candidates:
+        if len(scored) >= SURGE_LIST_MAX_SCORED:
+            break
+        if lookups >= SURGE_LIST_MAX_LOOKUPS or time.monotonic() >= deadline:
+            break
+        ticker = _valid_ticker(candidate.get("symbol"))
+        info = ctx["by_ticker"].get(ticker, {})
+        exchange = str(info.get("exchange") or "").strip()
+        if not ticker or exchange.lower() not in ALLOWED_EXCHANGES:
+            continue
+        # 워런트·유닛·우선주 등 보통주가 아닌 증권은 순위에서 제외한다.
+        if _security_rank(ticker, info)[1]:
+            continue
+        # 같은 회사의 보통주 티커가 따로 있으면 ABCDW 같은 파생 티커를 제외한다.
+        siblings = [t for t in ctx["by_cik"].get(str(info.get("cik", "")).lstrip("0"), [])
+                    if t in ctx["by_ticker"]]
+        if siblings and ticker != min(
+                siblings, key=lambda t: _security_rank(t, ctx["by_ticker"][t])):
+            continue
+        exchange_passed += 1
+        lookups += 1
+        try:
+            market = dict(get_market(ticker) or {})
+        except Exception as e:
+            log("수집 실패", "급등 후보 시세", ticker, repr(e))
+            continue
+        price = market.get("price")
+        try:
+            price = float(price) if price is not None else None
+        except (TypeError, ValueError):
+            price = None
+        if price is None or not (0.10 <= price < 5.00):
+            continue
+        market["price"] = price
+        if market.get("volume") is None and candidate.get("volume") is not None:
+            market["volume"] = candidate["volume"]
+        if market.get("change_pct") is None and candidate.get("percent_change") is not None:
+            market["change_pct"] = candidate["percent_change"]
+        short = market.get("short") or {}
+        indicators = compute_trader_indicators(
+            market,
+            float_shares=short.get("float_shares"),
+            shares_outstanding=short.get("shares_outstanding"),
+        )
+        result = surge_score(market, indicators, None, [])
+        scored.append({
+            "ticker": ticker,
+            "company": info.get("name") or "회사명 확인 불가",
+            "exchange": exchange,
+            "market": market,
+            "indicators": indicators,
+            "result": result,
+            "candidate_volume": candidate.get("volume"),
+            "source": candidate.get("source") or "거래량 상위",
+        })
+
+    if not scored:
+        return (
+            "🚀 <b>0827 급등</b>\n\n"
+            "거래량 상위 종목 중 Nasdaq·NYSE·NYSE American 상장이고 "
+            "$0.10 이상 $5 미만인 종목을 찾지 못했어요.\n"
+            "주말이나 미국 장 마감 시간에는 데이터가 오래됐거나 비어 있을 수 있어요."
+        ), None
+
+    scored.sort(
+        key=lambda row: (
+            row["result"]["score"],
+            float(row["market"].get("volume") or row["candidate_volume"] or 0),
+        ),
+        reverse=True,
+    )
+    now_et = datetime.now(ZoneInfo("America/New_York"))
+    lines = [
+        "🚀 <b>0827 급등 · 거래량 상위 저가주 순위</b>",
+        "",
+        "미국 거래량 상위 종목 중 Nasdaq·NYSE·NYSE American, "
+        "$0.10 이상 $5 미만만 골라 급등 점수순으로 정렬했어요.",
+        f"기준 시각: 미국 동부 {now_et:%Y-%m-%d %H:%M}",
+        "",
+    ]
+    for rank, row in enumerate(scored, 1):
+        market = row["market"]
+        result = row["result"]
+        change = market.get("change_pct")
+        change_text = f"{change:+.1f}%" if change is not None else "등락률 확인 불가"
+        volume = market.get("volume")
+        if volume is None:
+            volume = row["candidate_volume"]
+        volume_text = _fmt_num(volume)
+        rvol = row["indicators"].get("rvol20")
+        rvol_text = f"RVOL {rvol:.2f}x" if rvol is not None else "RVOL 확인 불가"
+        toss_url = html.escape(toss_stock_url(row["ticker"]), quote=True)
+        lines.append(
+            f"<b>{rank}. {esc(row['ticker'])}</b> · {esc(row['company'])} "
+            f"(<a href=\"{toss_url}\">토스</a>)"
+        )
+        lines.append(
+            f"   {esc(row['exchange'])} · {_fmt_price(market['price'])} · "
+            f"{esc(change_text)} · 거래량 {esc(volume_text)} · {esc(rvol_text)}"
+        )
+        lines.append(
+            f"   급등 점수 <b>{result['score']:.1f}점 ({esc(result['grade'])})</b> · "
+            f"{esc(_surge_reason(result))}"
+        )
+    lines.extend([
+        "",
+        "점수는 확정 예측이 아니라 가능성 지표예요. "
+        "자세히 보려면 <b>0827 티커</b>라고 보내주세요.",
+    ])
+    message = "\n".join(lines)
+    if len(message) > 4096:
+        message = message[:4090].rstrip() + "…"
+    return message, _toss_buttons(scored[0]["ticker"])
+
+
 def handle_command(command, alerts, ctx):
     """명령 하나를 처리해 (답장, 버튼)을 돌려준다. 가격알림은 alerts에 저장한다."""
     esc = lambda s: html.escape(str(s or ""))
     name = command["name"]
     if name == "도움말":
         return COMMAND_HELP, None
+    if name == "급등":
+        return build_surge_list_message(ctx)
     if name == "알림목록":
         price_alerts = alerts.get("price_alerts") or []
         if not price_alerts:
@@ -4638,6 +4876,10 @@ def self_test():
     assert parse_command("0827/ABCD") == {"name": "종합", "ticker": "ABCD"}
     assert parse_command("0827abcd") == {"name": "종합", "ticker": "ABCD"}
     assert "0827 ABCD" in COMMAND_HELP and "<b>0827</b>" in COMMAND_HELP
+    assert parse_command("0827 급등") == {"name": "급등"}
+    assert parse_command("급등") == {"name": "급등"}
+    assert parse_command("/급등") == {"name": "급등"}
+    assert "0827 급등" in COMMAND_HELP
     assert parse_command("안녕") is None
     assert parse_command("설명") is None
     assert parse_command("계산 ABCD abc 100") is None
@@ -4725,6 +4967,72 @@ def self_test():
     assert all(len(one) <= 4096 for one in reply)
     reply, _ = handle_command(parse_command("설명 ZZZZ"), cmd_alerts, cmd_ctx)
     assert "찾지 못했어요" in reply
+
+    # 0827 급등: most-actives/movers 파싱과 거래소·가격 필터, 점수 순위
+    most_actives = parse_most_actives_response({"most_actives": [
+        {"symbol": "abcd", "volume": 3000000, "trade_count": 12000},
+        {"symbol": "ABCD", "volume": 1, "trade_count": 1},
+        {"symbol": "OTCX", "volume": 9000000, "trade_count": 30000},
+        {"symbol": "", "volume": 10},
+    ]})
+    assert [row["symbol"] for row in most_actives] == ["ABCD", "OTCX"]
+    assert most_actives[0]["volume"] == 3000000
+    movers = parse_movers_response({"gainers": [
+        {"symbol": "QRST", "percent_change": 42.5, "price": 2.10},
+    ], "losers": [{"symbol": "LOSE", "percent_change": -30.0}]})
+    assert [row["symbol"] for row in movers] == ["QRST"]
+    assert movers[0]["percent_change"] == 42.5
+
+    surge_by_ticker = dict(by_ticker)
+    surge_by_ticker.update({
+        "EFGH": {"name": "Expensive Inc", "exchange": "NYSE", "cik": "111"},
+        "IJKL": {"name": "Tiny Price Inc", "exchange": "NYSE American", "cik": "222"},
+        "MNOP": {"name": "No Price Inc", "exchange": "Nasdaq", "cik": "333"},
+        "QRST": {"name": "Quiet Surge Inc", "exchange": "Nasdaq", "cik": "444"},
+    })
+    surge_ctx = _command_context(surge_by_ticker, by_cik)
+    weak_market = {
+        "price": 2.10, "volume": 400000, "avg_volume": 500000, "ratio": 0.8,
+        "change_pct": 1.0, "day_open": 2.05, "prev_close": 2.08,
+        "day_high": 2.15, "day_low": 2.00, "day_close": 2.10, "vwap": 2.12,
+        "bars": bars_fixture, "short": {},
+    }
+    surge_markets = {
+        "ABCD": dict(market3),
+        "EFGH": dict(weak_market, price=6.00),
+        "IJKL": dict(weak_market, price=0.05),
+        "MNOP": dict(weak_market, price=None),
+        "QRST": weak_market,
+    }
+    surge_candidates = [
+        {"symbol": "OTCX", "volume": 9000000, "source": "거래량 상위"},
+        {"symbol": "ABCDW", "volume": 8000000, "source": "거래량 상위"},
+        {"symbol": "EFGH", "volume": 7000000, "source": "거래량 상위"},
+        {"symbol": "IJKL", "volume": 6000000, "source": "거래량 상위"},
+        {"symbol": "MNOP", "volume": 5000000, "source": "거래량 상위"},
+        {"symbol": "QRST", "volume": 400000, "source": "상승률 상위"},
+        {"symbol": "ABCD", "volume": 3000000, "source": "거래량 상위"},
+    ]
+    surge_reply, surge_buttons = build_surge_list_message(
+        surge_ctx, candidates=surge_candidates,
+        market_func=lambda ticker: surge_markets[ticker])
+    assert "<b>1. ABCD</b>" in surge_reply and "급등 점수" in surge_reply
+    assert "RVOL 5.00x" in surge_reply and "QRST" in surge_reply
+    for excluded_ticker in ("OTCX", "ABCDW", "EFGH", "IJKL", "MNOP"):
+        assert excluded_ticker not in surge_reply
+    assert "tossinvest.com/stocks/ABCD/order" in surge_reply
+    assert surge_buttons and "ABCD" in surge_buttons[0]["url"]
+    assert len(surge_reply) <= 4096
+    empty_reply, empty_buttons = build_surge_list_message(
+        surge_ctx, candidates=[])
+    assert "데이터가 없어요" in empty_reply and empty_buttons is None
+
+    def failing_fetch():
+        raise RuntimeError("fixture failure")
+
+    error_reply, error_buttons = build_surge_list_message(
+        surge_ctx, fetch_func=failing_fetch)
+    assert "가져오지 못했어요" in error_reply and error_buttons is None
 
     # 가격 도달 판정 + 발송 후 삭제
     assert price_alert_reached({"direction": "above", "target": 1.50}, 1.50)
