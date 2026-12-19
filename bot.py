@@ -2464,6 +2464,7 @@ def _valid_ticker(token):
 
 COMMAND_HELP = (
     "🤖 <b>사용할 수 있는 명령</b>\n\n"
+    "• <b>0827 ABCD</b> — 설명·급등 점수·가짜 상승·진입까지 종합 리포트\n"
     "• <b>설명 ABCD</b> — 회사·현재가·최근 뉴스/공시·위험 정리\n"
     "• <b>계산 ABCD 1.20 1000</b> — 평단가 1.20, 1000주 기준 손익·상승률\n"
     "• <b>계산 ABCD 1.20 1000 0.90 500</b> — 0.90에 500주 추가 매수 후 새 평단\n"
@@ -2482,10 +2483,17 @@ def parse_command(text):
     raw = re.sub(r"\s+", " ", str(text or "")).strip()
     if not raw:
         return None
+    report_match = re.fullmatch(
+        r"0827(?:\s+|/)?(\$?[A-Za-z][A-Za-z0-9.\-]{0,9})?", raw)
+    if report_match:
+        if not report_match.group(1):
+            return {"name": "도움말"}
+        ticker = _valid_ticker(report_match.group(1))
+        return {"name": "종합", "ticker": ticker} if ticker else None
     parts = raw.split(" ")
     head = parts[0].lstrip("/").lower()
     args = parts[1:]
-    if head in ("0827", "도움말", "help", "start", "명령어"):
+    if head in ("도움말", "help", "start", "명령어"):
         return {"name": "도움말"}
     if head in ("알림목록", "알림리스트"):
         return {"name": "알림목록"}
@@ -2837,6 +2845,448 @@ def _toss_buttons(ticker, link=""):
     return buttons
 
 
+def overhang_price_points(text):
+    """희석 오버행 가격대를 (종류, 가격) 목록으로 돌려준다."""
+    points = []
+    warrants = _parse_warrants(text)
+    if warrants and warrants.get("prices") and not warrants.get("resolved"):
+        points.extend(("워런트 행사가", float(price))
+                      for price in warrants["prices"][:3])
+    convertibles = _parse_convertibles(text)
+    if convertibles and convertibles.get("price") and not convertibles.get("resolved"):
+        points.append((f"{convertibles.get('kind', '전환사채')} 전환가",
+                       float(convertibles["price"])))
+    offering = _parse_offering(text)
+    if offering and offering.get("price"):
+        points.append(("공모·발행가", float(offering["price"])))
+    return points
+
+
+def _tier_score(value, tiers):
+    """tiers=[(하한, 점수), ...] 오름차순에서 해당 구간 점수를 돌려준다."""
+    score = 0.0
+    for threshold, points in tiers:
+        if value >= threshold:
+            score = float(points)
+    return score
+
+
+def surge_score(market, indicators=None, matches=None, overhang_points=None):
+    """급등 포착 종합 점수(0~100). 데이터 없는 항목은 만점에서 제외해 정규화한다.
+
+    반환 dict: score, grade, components[(항목, 획득, 만점, 근거)],
+    penalties[(항목, 감점, 근거)], excluded[항목], raw, available_max
+    """
+    ind = indicators if indicators is not None else compute_trader_indicators(
+        market,
+        float_shares=(market.get("short") or {}).get("float_shares"),
+        shares_outstanding=(market.get("short") or {}).get("shares_outstanding"),
+    )
+    price = float(market["price"]) if market.get("price") else None
+    change = market.get("change_pct")
+    components = []
+    excluded = []
+
+    def add(label, earned, maximum, detail):
+        components.append((label, round(float(earned), 1), float(maximum), detail))
+
+    rvol = ind.get("rvol20")
+    if rvol is None:
+        excluded.append("RVOL")
+    else:
+        earned = _tier_score(rvol, [(1, 3), (1.5, 5), (2, 8), (3, 11),
+                                    (5, 13), (10, 14)])
+        if change is not None and change <= 0:
+            earned *= 0.5
+        add("RVOL(20일 평균 대비 거래량)", earned, 14,
+            f"{rvol:.2f}x" + (f", 주가 {change:+.1f}%" if change is not None else ""))
+
+    rotation = ind.get("float_rotation")
+    if rotation is None:
+        excluded.append("Float Rotation")
+    else:
+        add("Float Rotation(유통주식 회전)", _tier_score(
+            rotation, [(0.1, 2), (0.25, 4), (0.5, 7), (1, 9), (2, 10)]), 10,
+            f"{rotation:.2f}x ({ind.get('float_basis', '유통주식')} 기준)")
+
+    dollar = ind.get("dollar_volume")
+    if dollar is None:
+        excluded.append("Dollar Volume")
+    else:
+        add("Dollar Volume(거래대금)", _tier_score(
+            dollar, [(100_000, 2), (300_000, 4), (1_000_000, 6),
+                     (3_000_000, 7), (10_000_000, 8)]), 8,
+            _fmt_money(dollar))
+
+    day_open = market.get("day_open")
+    if not (price and day_open and market.get("prev_close")):
+        excluded.append("갭 유지")
+    else:
+        gap = ind.get("gap_pct")
+        if gap is None:
+            gap = (float(day_open) / float(market["prev_close"]) - 1) * 100
+        above_open = (price / float(day_open) - 1) * 100
+        if gap >= 3 and above_open >= 0:
+            earned = 8 if above_open >= 2 else 7
+        elif gap >= 3 and above_open >= -3:
+            earned = 4
+        elif above_open >= 2:
+            earned = 6
+        elif above_open >= 0:
+            earned = 4
+        elif above_open >= -3:
+            earned = 2
+        else:
+            earned = 0
+        add("갭 유지(시가 대비 현재가)", earned, 8,
+            f"갭 {gap:+.1f}%, 시가 대비 {above_open:+.1f}%")
+
+    vwap_pct = ind.get("vwap_pct")
+    if vwap_pct is None:
+        excluded.append("VWAP 위치")
+    else:
+        if vwap_pct < -3:
+            earned = 0
+        elif vwap_pct < 0:
+            earned = 2
+        elif vwap_pct < 2:
+            earned = 5
+        elif vwap_pct < 5:
+            earned = 7
+        elif vwap_pct <= 15:
+            earned = 8
+        else:
+            earned = 6  # 과열 구간은 추격 위험을 반영해 만점을 주지 않는다.
+        add("VWAP 위치·거리", earned, 8, f"VWAP 대비 {vwap_pct:+.1f}%")
+
+    bars = []
+    for bar in market.get("bars") or []:
+        try:
+            bars.append(float(bar["h"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not price or len(bars) < 5:
+        excluded.append("20일 고점 돌파·근접")
+    else:
+        prior_high = max(bars[-20:])
+        distance = (price / prior_high - 1) * 100 if prior_high else 0
+        if distance >= 0:
+            earned = 8
+        elif distance >= -3:
+            earned = 6
+        elif distance >= -10:
+            earned = 3
+        elif distance >= -20:
+            earned = 1
+        else:
+            earned = 0
+        add("20일 고점 돌파·근접", earned, 8,
+            "돌파" if distance >= 0 else f"고점까지 {-distance:.1f}% 남음")
+
+    if ind.get("higher_lows") is None:
+        excluded.append("Higher Lows")
+    else:
+        add("Higher Lows(저점 상승)", 4 if ind["higher_lows"] else 0, 4,
+            "최근 3일 저점 상승" if ind["higher_lows"] else "저점 상승 미확인")
+
+    if ind.get("dry_up_expansion") is None:
+        excluded.append("Volume Dry-Up→Expansion")
+    else:
+        add("Volume Dry-Up→Expansion", 6 if ind["dry_up_expansion"] else 0, 6,
+            "거래량 마름 뒤 급증" if ind["dry_up_expansion"] else "패턴 미확인")
+
+    cmf = ind.get("cmf")
+    if cmf is None:
+        excluded.append("CMF")
+    else:
+        earned = _tier_score(cmf, [(-0.1, 1), (0, 3), (0.1, 6), (0.25, 8)])
+        add("CMF(자금 흐름)", earned, 8, f"{cmf:+.2f}")
+
+    if ind.get("obv_up") is None:
+        excluded.append("OBV")
+    else:
+        if ind.get("obv_divergence"):
+            earned, detail = 6, "가격보다 먼저 상승(다이버전스)"
+        elif ind["obv_up"]:
+            earned, detail = 4, "상승 추세"
+        else:
+            earned, detail = 0, "하락/정체"
+        add("OBV(누적 거래량)", earned, 6, detail)
+
+    up_down = ind.get("up_down_ratio")
+    if up_down is None:
+        excluded.append("Up/Down Volume")
+    else:
+        add("Up/Down Volume Ratio", _tier_score(
+            up_down, [(0.5, 1), (1, 3), (2, 5), (3, 6)]), 6,
+            f"{up_down:.1f}x")
+
+    close_location = ind.get("close_location")
+    if close_location is None:
+        excluded.append("Close Location")
+    else:
+        earned = close_location * (5 if change is not None and change > 0 else 2)
+        add("Close Location(종가 위치)", earned, 5,
+            f"당일 범위 중 {close_location * 100:.0f}% 지점")
+
+    short = market.get("short") or {}
+    short_percent = short.get("short_percent")
+    days_to_cover = short.get("days_to_cover")
+    if short_percent is None and days_to_cover is None:
+        excluded.append("숏스퀴즈 재료")
+    else:
+        earned = 0.0
+        details = []
+        if short_percent is not None:
+            earned += _tier_score(short_percent, [(5, 1), (10, 2), (20, 3)])
+            details.append(f"공매도 {short_percent:.1f}%")
+        if days_to_cover is not None:
+            earned += _tier_score(days_to_cover, [(1, 0.5), (3, 1.5), (5, 2)])
+            details.append(f"Days to Cover {days_to_cover:.1f}일")
+        add("숏스퀴즈 재료", min(earned, 5), 5, " · ".join(details))
+
+    if matches is None:
+        excluded.append("촉매 강도")
+    else:
+        strong = strong_matches(matches)
+        general = [m for m in matches if not m.get("negative")]
+        if len(strong) >= 2:
+            earned = 4
+        elif strong:
+            earned = 3
+        elif general:
+            earned = 1
+        else:
+            earned = 0
+        detail = ("강한 촉매: " + " · ".join(m["label"] for m in strong[:2])
+                  if strong else "최근 항목에서 강한 촉매 미확인")
+        add("촉매 강도", earned, 4, detail)
+
+    penalties = []
+    if ind.get("distribution"):
+        penalties.append(("Distribution(분산 의심)", 15,
+                          "거래량 폭증인데 하락/저가 마감"))
+    if price and overhang_points:
+        worst = None
+        for kind, point in overhang_points:
+            distance = (float(point) / price - 1) * 100
+            if 0 <= distance <= 15:
+                penalty = 12
+                detail = f"{kind} {_fmt_price(point)}가 현재가 바로 위({distance:+.1f}%)"
+            elif distance < 0:
+                penalty = 8
+                detail = f"{kind} {_fmt_price(point)}가 현재가 아래({distance:+.1f}%)라 행사·전환 매도 가능"
+            elif distance <= 50:
+                penalty = 5
+                detail = f"{kind} {_fmt_price(point)}가 현재가 위({distance:+.1f}%)"
+            else:
+                penalty = 2
+                detail = f"{kind} {_fmt_price(point)}가 현재가보다 많이 위({distance:+.1f}%)"
+            if worst is None or penalty > worst[1]:
+                worst = ("희석 오버행", penalty, detail)
+        if worst:
+            penalties.append(worst)
+
+    earned_total = sum(item[1] for item in components)
+    available_max = sum(item[2] for item in components)
+    normalized = (earned_total / available_max * 100) if available_max else 0.0
+    score = max(0.0, min(100.0, normalized - sum(p[1] for p in penalties)))
+    if score >= 75:
+        grade = "강함"
+    elif score >= 60:
+        grade = "주목"
+    elif score >= 45:
+        grade = "보통"
+    elif score >= 30:
+        grade = "약함"
+    else:
+        grade = "낮음"
+    return {
+        "score": round(score, 1), "grade": grade,
+        "components": components, "penalties": penalties,
+        "excluded": excluded, "raw": round(earned_total, 1),
+        "available_max": available_max, "normalized": round(normalized, 1),
+    }
+
+
+def build_report_messages(ticker, ctx):
+    """0827 ABCD 종합 리포트. 길면 여러 메시지로 나눠 돌려준다."""
+    esc = lambda s: html.escape(str(s or ""))
+    market = _ctx_market(ctx, ticker)
+    items, full_text = _ctx_items_text(ctx, ticker)
+    short = market.get("short") or {}
+    outstanding = (_shares_outstanding(full_text) if full_text else None) \
+        or short.get("shares_outstanding")
+    ind = compute_trader_indicators(
+        market, float_shares=short.get("float_shares"),
+        shares_outstanding=outstanding)
+    price = float(market["price"]) if market.get("price") else None
+    matches = []
+    for item in items:
+        matches.extend(detect_catalysts(catalyst_text(
+            item, f"{item.get('title', '')}\n{item.get('description', '')}\n{item.get('body', '')}")))
+    risk_lines = build_risk_lines(full_text, price) if full_text else []
+    points = overhang_price_points(full_text) if full_text else []
+    surge = surge_score(market, ind, matches if items else None, points)
+    fake_score, fake_label, fake_reasons = fake_rise_assessment(market, ind)
+    entry_score, entry_grade, checks = entry_checklist(
+        market, ind, risk_lines, matches)
+
+    # 1부: 종목·현재 상태·뉴스/공시·위험
+    first = _ticker_header(ticker, ctx, market, "📋 0827 종합 리포트")
+    first += ["", "📊 <b>현재 상태</b>"]
+    if market.get("volume") is not None:
+        line = f"• 오늘 거래량 {_fmt_num(market['volume'])}"
+        if market.get("prev_ratio") is not None:
+            line += f" · 어제 대비 {market['prev_ratio']:.2f}배"
+        first.append(line)
+    if ind.get("rvol20") is not None:
+        first.append(f"• RVOL {ind['rvol20']:.2f}x (20일 평균 대비, IEX 기준)")
+    if outstanding:
+        first.append(f"• 발행주식수 약 {_fmt_shares(outstanding)}")
+        if price:
+            first.append(f"• 시가총액 약 {_fmt_money(price * float(outstanding))}")
+    if short.get("float_shares"):
+        first.append(f"• 유통주식수 약 {_fmt_shares(short['float_shares'])}")
+    if short.get("short_percent") is not None or short.get("days_to_cover") is not None:
+        parts = []
+        if short.get("short_percent") is not None:
+            parts.append(f"공매도 비율 {short['short_percent']:.1f}%")
+        if short.get("days_to_cover") is not None:
+            parts.append(f"Days to Cover {short['days_to_cover']:.1f}일")
+        if short.get("settlement_date"):
+            parts.append(f"{short['settlement_date']} 기준")
+        first.append("• " + " · ".join(parts) + " (FINRA, 실시간 아님)")
+    first += ["", "📰 <b>최근 뉴스·공시 촉매</b>"]
+    if not items:
+        first.append("• 최근 피드에서 이 종목의 뉴스·공시를 찾지 못했어요.")
+    for item in items:
+        source_text = {
+            "SEC 공시 (8-K)": "SEC 8-K 공시",
+            "SEC 공시 (6-K)": "SEC 6-K 공시",
+        }.get(item.get("source", ""), (item.get("source", "") + " 보도자료"))
+        when = ""
+        if item.get("published_dt"):
+            when = item["published_dt"].astimezone(
+                ZoneInfo("Asia/Seoul")).strftime("%m/%d %H:%M")
+        item_matches = detect_catalysts(catalyst_text(
+            item, f"{item.get('title', '')}\n{item.get('description', '')}\n{item.get('body', '')}"))
+        labels = [m["label"] for m in item_matches[:3]]
+        first.append(f"• {esc(source_text)}" + (f" · {when} 한국시간" if when else ""))
+        first.append("  감지: " + esc(" · ".join(labels)) if labels
+                     else "  감지된 촉매 없음")
+        for match in strong_matches(item_matches)[:2]:
+            explanation = CATALYST_EXPLANATIONS.get(match["label"])
+            if explanation:
+                first.append(f"  이유: {esc(explanation)}")
+        for key_number in extract_key_numbers(item.get("body", ""))[:2]:
+            first.append(f"  핵심 숫자: {esc(key_number)}")
+    first += ["", "⚠️ <b>위험 요소</b>"]
+    if risk_lines:
+        first.extend(f"• {esc(line)}" for line in risk_lines)
+    else:
+        first.append("• 최근 본문에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
+
+    # 2부: 급등 점수표 + 가짜 상승
+    second = [f"🚀 <b>{esc(ticker)} 급등 포착 종합 점수</b>", "",
+              f"<b>{surge['score']:.1f}점 / 100 · {esc(surge['grade'])}</b>",
+              f"획득 {surge['raw']:.1f} / 확인 가능 만점 {surge['available_max']:.0f}"
+              f" → 정규화 {surge['normalized']:.1f}점"
+              + (f" · 패널티 -{sum(p[1] for p in surge['penalties']):.0f}점"
+                 if surge["penalties"] else ""),
+              "", "🧮 <b>항목별 점수</b>"]
+    for label, earned, maximum, detail in surge["components"]:
+        second.append(f"• {esc(label)} <b>{earned:.1f}/{maximum:.0f}</b> — {esc(detail)}")
+    if surge["excluded"]:
+        second.append("• 데이터 부족으로 제외: " + esc(" · ".join(surge["excluded"])))
+    if surge["penalties"]:
+        second += ["", "➖ <b>패널티</b>"]
+        for label, penalty, detail in surge["penalties"]:
+            second.append(f"• {esc(label)} <b>-{penalty:.0f}점</b> — {esc(detail)}")
+    second += ["", "🕵️ <b>가짜 상승 가능성</b>",
+               f"<b>{fake_score}점 / 100 · {esc(fake_label)}</b>"]
+    if fake_reasons:
+        second.extend(f"• {esc(reason)}" for reason in fake_reasons)
+    else:
+        second.append("• 뚜렷한 분산 신호는 확인되지 않았어요.")
+    second += ["", "점수는 확정 예측이 아니라 가능성 지표예요. 원문과 함께 보세요."]
+
+    # 3부: 지지·저항·ATR·오버행·체크리스트·결론
+    third = [f"🎯 <b>{esc(ticker)} 진입 판단</b>", "",
+             f"진입 체크리스트: <b>{entry_score}점 · {esc(entry_grade)}</b>"]
+    third.extend(f"{mark} {esc(text)}" for mark, text in checks)
+    levels = support_resistance(market)
+    third += ["", "🧱 <b>지지·저항</b>"]
+    shown = False
+    for key, label in [
+            ("support_5d", "최근 5일 저점(지지)"),
+            ("resistance_5d", "최근 5일 고점(저항)"),
+            ("support_20d", "최근 20일 저점(지지)"),
+            ("resistance_20d", "최근 20일 고점(저항)"),
+            ("vwap", "VWAP(평균 체결가)"), ("prev_close", "전일 종가"),
+            ("day_low", "오늘 저가"), ("day_high", "오늘 고가")]:
+        if levels.get(key):
+            distance = _distance_text(levels[key], price)
+            third.append(f"• {label} {_fmt_price(levels[key])}"
+                         + (f"({distance})" if distance else ""))
+            shown = True
+    if not shown:
+        third.append("• 일봉 자료가 부족해 지지·저항을 계산할 수 없어요.")
+    atr = compute_atr(market.get("bars"))
+    third += ["", "🛡️ <b>ATR 손절·목표</b>"]
+    if atr and price:
+        stop = price - 1.5 * atr
+        target1, target2 = price + 2 * atr, price + 3 * atr
+        risk = price - stop
+        third.append(f"• ATR(14일) {_fmt_price(atr)} · 현재가의 {atr / price * 100:.1f}%")
+        third.append(f"• 손절 후보 {_fmt_price(stop)} (현재가 -1.5 ATR, {stop / price * 100 - 100:+.1f}%)")
+        third.append(f"• 목표1 {_fmt_price(target1)} (+2 ATR, 손익비 {(target1 - price) / risk:.1f}:1)")
+        third.append(f"• 목표2 {_fmt_price(target2)} (+3 ATR, 손익비 {(target2 - price) / risk:.1f}:1)")
+    else:
+        third.append("• 일봉 자료가 부족해 ATR을 계산할 수 없어요.")
+    third += ["", "🧨 <b>희석 오버행 가격대</b>"]
+    overhang = overhang_lines(full_text, price) if full_text else []
+    if overhang:
+        third.extend(f"• {esc(line)}" for line in overhang)
+    else:
+        third.append("• 최근 본문에서 워런트 행사가·전환가·공모가가 확인되지 않았어요.")
+
+    if ind.get("distribution") or fake_score >= 60 or entry_grade == "회피":
+        conclusion = "회피"
+    elif surge["score"] >= 65 and fake_score < 35 and entry_grade == "진입 가능":
+        conclusion = "진입 가능"
+    else:
+        conclusion = "주의"
+    third += ["", "📌 <b>결론</b>",
+              f"<b>{esc(conclusion)}</b> · 급등 점수 {surge['score']:.1f}점"
+              f" · 가짜 상승 {fake_score}점 · 체크리스트 {esc(entry_grade)}",
+              "", "확인할 조건:"]
+    if levels.get("vwap"):
+        third.append(f"• VWAP {_fmt_price(levels['vwap'])} 위를 유지하는지")
+    if levels.get("resistance_20d"):
+        third.append(f"• 20일 고점 {_fmt_price(levels['resistance_20d'])} 돌파 시 거래량이 붙는지")
+    if atr and price:
+        third.append(f"• 손절 후보 {_fmt_price(price - 1.5 * atr)} 이탈 시 바로 정리할지")
+    for kind, point in points[:2]:
+        third.append(f"• {esc(kind)} {_fmt_price(point)} 근처에서 매도 물량이 나오는지")
+    third.append("• 촉매 원문이 실제 발표인지, 조건이 바뀌지 않았는지")
+    third += ["", "등급은 참고용이에요. 매매 결정은 원문 확인 후 직접 하세요."]
+
+    messages = []
+    for part in (first, second, third):
+        text = "\n".join(part)
+        while len(text) > 4096:
+            cut = text.rfind("\n", 0, 4096)
+            if cut <= 0:
+                cut = 4096
+            messages.append(text[:cut])
+            text = text[cut:].lstrip("\n")
+        if text:
+            messages.append(text)
+    link = items[0].get("link", "") if items else ""
+    return messages, _toss_buttons(ticker, link)
+
+
 def build_explain_message(ticker, ctx):
     esc = lambda s: html.escape(str(s or ""))
     market = _ctx_market(ctx, ticker)
@@ -3086,6 +3536,8 @@ def handle_command(command, alerts, ctx):
     if ticker not in ctx["by_ticker"]:
         return (f"{esc(ticker)} 티커를 SEC 상장 목록에서 찾지 못했어요. "
                 "티커를 다시 확인해주세요."), None
+    if name == "종합":
+        return build_report_messages(ticker, ctx)
     if name == "설명":
         return build_explain_message(ticker, ctx)
     if name == "진짜":
@@ -3229,13 +3681,17 @@ def process_telegram_commands(alerts, by_ticker, by_cik, dry_run=False,
                         "사용법을 알려드릴게요.", None)
                 else:
                     reply, buttons = handle_command(command, alerts, ctx)
+                replies = reply if isinstance(reply, list) else [reply]
                 if dry_run:
                     log("DRY-RUN 명령 답장 예정", text[:80])
-                    print(reply)
-                    print("-" * 60, flush=True)
+                    for one_reply in replies:
+                        print(one_reply)
+                        print("-" * 60, flush=True)
                 else:
-                    send(reply, buttons,
-                         reply_to_message_id=message.get("message_id"))
+                    for index, one_reply in enumerate(replies):
+                        send(one_reply,
+                             buttons if index == len(replies) - 1 else None,
+                             reply_to_message_id=message.get("message_id"))
                 handled += 1
         except Exception as e:
             log("텔레그램 명령 처리 실패", text[:80], repr(e))
@@ -3941,6 +4397,10 @@ def self_test():
     assert parse_command("알림목록")["name"] == "알림목록"
     assert parse_command("알림삭제 ABCD")["ticker"] == "ABCD"
     assert parse_command("0827")["name"] == "도움말"
+    assert parse_command("0827 ABCD") == {"name": "종합", "ticker": "ABCD"}
+    assert parse_command("0827/ABCD") == {"name": "종합", "ticker": "ABCD"}
+    assert parse_command("0827abcd") == {"name": "종합", "ticker": "ABCD"}
+    assert "0827 ABCD" in COMMAND_HELP and "<b>0827</b>" in COMMAND_HELP
     assert parse_command("안녕") is None
     assert parse_command("설명") is None
     assert parse_command("계산 ABCD abc 100") is None
@@ -3977,6 +4437,22 @@ def self_test():
         market4, ind4, ["워런트: 아직 남아 있음"], [])
     assert bad_grade in ("주의", "회피") and bad_score < entry_score
 
+    # 급등 종합 점수: 건강한 급등은 높고, 데이터 부족 시 정규화된다.
+    surge = surge_score(market3, ind3, matches, [])
+    assert surge["score"] >= 60 and surge["available_max"] == 100
+    assert surge["components"] and not surge["penalties"]
+    sparse = surge_score({"price": 1.0, "volume": 100000, "ratio": 5.0,
+                          "change_pct": 10.0}, {}, None, [])
+    assert sparse["available_max"] < 100 and sparse["excluded"]
+    assert sparse["score"] == sparse["normalized"]
+    # 오버행이 현재가 바로 위면 패널티, Distribution도 패널티.
+    penalized = surge_score(market3, ind3, matches,
+                            [("워런트 행사가", 1.30)])
+    assert penalized["penalties"] and penalized["score"] < surge["score"]
+    dist_surge = surge_score(market4, ind4, [], [])
+    assert any("Distribution" in p[0] for p in dist_surge["penalties"])
+    assert dist_surge["score"] < surge["score"]
+
     # 희석 오버행 가격대
     overhang = overhang_lines(text, current_price=1.00)
     joined_overhang = "\n".join(overhang)
@@ -4000,6 +4476,16 @@ def self_test():
     assert "삭제했어요" in reply and cmd_alerts["price_alerts"] == []
     reply, _ = handle_command(parse_command("계산 ABCD 1.20 1000"), cmd_alerts, cmd_ctx)
     assert "평단 계산" in reply and "현재가 $1.20" in reply
+    cmd_ctx["items"]["ABCD"] = []
+    cmd_ctx["text"]["ABCD"] = text
+    reply, buttons = handle_command(parse_command("0827 ABCD"), cmd_alerts, cmd_ctx)
+    assert isinstance(reply, list) and len(reply) >= 3 and buttons
+    joined_report = "\n".join(reply)
+    assert "급등 포착 종합 점수" in joined_report
+    assert "항목별 점수" in joined_report and "가짜 상승 가능성" in joined_report
+    assert "진입 체크리스트" in joined_report and "결론" in joined_report
+    assert "확정 예측이 아니라 가능성 지표" in joined_report
+    assert all(len(one) <= 4096 for one in reply)
     reply, _ = handle_command(parse_command("설명 ZZZZ"), cmd_alerts, cmd_ctx)
     assert "찾지 못했어요" in reply
 
