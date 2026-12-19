@@ -3936,6 +3936,25 @@ def run_once(dry_run=False):
     if not dry_run:
         persist()
 
+    # 수집이 길어져도 텔레그램 명령 답장이 다음 실행까지 밀리지 않게,
+    # 수집 중간중간 20초 간격으로 새 명령만 빠르게 확인한다.
+    _last_cmd_poll = [time.monotonic()]
+
+    def maybe_poll_commands():
+        now = time.monotonic()
+        if now - _last_cmd_poll[0] < 20:
+            return
+        _last_cmd_poll[0] = now
+        try:
+            handled = process_telegram_commands(
+                alerts, by_ticker, by_cik, dry_run=dry_run)
+            if handled:
+                log("텔레그램 명령", f"{handled}건 답장 (수집 중)")
+                if not dry_run:
+                    persist()
+        except Exception as e:
+            log("텔레그램 명령 처리 실패", repr(e))
+
     cutoff = None
     if LOOKBACK_HOURS > 0:
         cutoff = datetime.now(timezone.utc) - timedelta(hours=LOOKBACK_HOURS)
@@ -4003,6 +4022,7 @@ def run_once(dry_run=False):
         key.split("|", 1)[1] for key in sent if key.startswith("headline|")
     }
     for feed_url, source, limit in PRESS_RELEASE_FEEDS + SEC_CATALYST_FEEDS:
+        maybe_poll_commands()
         if stop:
             break
         try:
@@ -4088,6 +4108,7 @@ def run_once(dry_run=False):
                 seen[item_id] = datetime.now(timezone.utc).isoformat()
                 persist()
 
+    maybe_poll_commands()
     # ---- 내부자 공개시장 매수(Form 4) ----
     if not stop:
         try:
@@ -4134,6 +4155,7 @@ def run_once(dry_run=False):
                 seen[item_id] = datetime.now(timezone.utc).isoformat()
                 persist()
 
+    maybe_poll_commands()
     # ---- 신규 대주주(SC 13D, 수정본 제외) ----
     if not stop:
         try:
@@ -4184,6 +4206,7 @@ def run_once(dry_run=False):
                 seen[item_id] = datetime.now(timezone.utc).isoformat()
                 persist()
 
+    maybe_poll_commands()
     # ---- 거래정지·재개 ----
     if not stop:
         try:
@@ -4245,6 +4268,7 @@ def run_once(dry_run=False):
                     if not dry_run:
                         persist()
 
+    maybe_poll_commands()
     # ---- 예정 촉매 아침 요약(한국시간 8시 이후 하루 1회) ----
     if not stop:
         now_kst = datetime.now(ZoneInfo("Asia/Seoul"))
@@ -4289,12 +4313,37 @@ def run(dry_run=False, watch=False):
         return run_once(dry_run=dry_run)
     deadline = time.monotonic() + max(WATCH_SECONDS, 0)
     result = 0
+    by_ticker = by_cik = None
     while True:
         result = run_once(dry_run=dry_run)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
-        time.sleep(min(max(WATCH_INTERVAL_SECONDS, 5), remaining))
+        # 다음 수집까지 기다리는 동안에도 15초마다 텔레그램 명령을 확인해
+        # 0827 답장이 대기 시간만큼 늦어지지 않게 한다.
+        wait_until = time.monotonic() + min(
+            max(WATCH_INTERVAL_SECONDS, 5), remaining)
+        while time.monotonic() < wait_until:
+            time.sleep(min(15, max(wait_until - time.monotonic(), 0)))
+            if time.monotonic() >= wait_until:
+                break
+            try:
+                if by_ticker is None:
+                    by_ticker, by_cik = load_sec_tickers()
+                if by_ticker:
+                    alerts = load_json(ALERTS_FILE, {})
+                    if isinstance(alerts, dict):
+                        before_offset = alerts.get("telegram_offset")
+                        handled = process_telegram_commands(
+                            alerts, by_ticker, by_cik, dry_run=dry_run)
+                        if handled:
+                            log("텔레그램 명령", f"{handled}건 답장 (대기 중)")
+                        if not dry_run and (
+                                handled or alerts.get("telegram_offset")
+                                != before_offset):
+                            save_json(ALERTS_FILE, alerts)
+            except Exception as e:
+                log("텔레그램 명령 처리 실패", repr(e))
     return result
 
 
