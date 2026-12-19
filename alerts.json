@@ -2,8 +2,8 @@
  "accumulation_alerts": {
   "ATER": "2026-12-18"
  },
- "accumulation_last_scan": "2026-12-19T03:29:40.154271+00:00",
- "counter": 145,
+ "accumulation_last_scan": "2026-12-19T03:25:23.886103+00:00",
+ "counter": 146,
  "halts": {
   "ARAY|LUDP|2026-12-18T05:00:00+00:00": {
    "halt_sent": "skipped-filter",
@@ -180,11 +180,13 @@
   "headline|hepsiburada announces intent to delist american depositary shares from nasdaq and deregister with the sec|HEPS": "2026-12-19T00:47:44.104927+00:00",
   "headline|iht fiscal first three quarter revenues and pre depreciation income jump|IHT": "2026-12-19T00:47:36.501059+00:00",
   "headline|pharmala announces termination of license agreement with jupiter neurosciences and return of u s rights to ala 002|JUNS": "2026-12-19T00:47:39.053347+00:00",
+  "headline|rezolve ai sets out five point plan for profitable growth in 2027|RZLV": "2026-12-19T18:03:54.407985+00:00",
   "headline|token cat limited announces receipt of nasdaq minimum bid price deficiency notice|TC": "2026-12-19T00:47:54.582343+00:00",
   "https://www.globenewswire.com/news-release/2026/12/18/3424697/0/en/token-cat-limited-announces-receipt-of-nasdaq-minimum-bid-price-deficiency-notice.html|TC": "2026-12-19T00:47:54.582343+00:00",
   "https://www.globenewswire.com/news-release/2026/12/18/3424738/0/en/hepsiburada-announces-intent-to-delist-american-depositary-shares-from-nasdaq-and-deregister-with-the-sec.html|HEPS": "2026-12-19T00:47:44.104927+00:00",
   "https://www.globenewswire.com/news-release/2026/12/18/3424748/0/en/pharmala-announces-termination-of-license-agreement-with-jupiter-neurosciences-and-return-of-u-s-rights-to-ala-002.html|JUNS": "2026-12-19T00:47:39.053347+00:00",
   "https://www.globenewswire.com/news-release/2026/12/18/3424752/36211/en/iht-fiscal-first-three-quarter-revenues-and-pre-depreciation-income-jump.html|IHT": "2026-12-19T00:47:36.501059+00:00",
+  "https://www.globenewswire.com/news-release/2026/12/19/3424783/0/en/rezolve-ai-sets-out-five-point-plan-for-profitable-growth-in-2027.html|RZLV": "2026-12-19T18:03:54.407985+00:00",
   "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|PPHC": "2026-12-18T22:15:56.800794+00:00",
   "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRD": "2026-12-18T22:16:01.019722+00:00",
   "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRF": "2026-12-18T22:16:00.073975+00:00",
