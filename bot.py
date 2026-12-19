@@ -4199,6 +4199,9 @@ ACCUM_LIST_TIME_LIMIT = float(os.environ.get("ACCUM_LIST_TIME_LIMIT", "90"))
 ACCUM_AUTO_THRESHOLD = float(os.environ.get("ACCUM_AUTO_THRESHOLD", "70"))
 ACCUM_AUTO_INTERVAL = float(os.environ.get("ACCUM_AUTO_INTERVAL", "1800"))
 ACCUM_WATCHLIST_MAX_AGE_DAYS = float(os.environ.get("ACCUM_WATCHLIST_MAX_AGE_DAYS", "14"))
+# 촉매는 매집 알림에 참고로 첨부하되 점수 반영은 작게 제한한다.
+ACCUM_CATALYST_MAX_POINTS = 2.0
+ACCUM_CATALYST_LOOKUP_SECONDS = float(os.environ.get("ACCUM_CATALYST_LOOKUP_SECONDS", "20"))
 
 
 
@@ -4683,22 +4686,24 @@ def accumulation_score(market, indicators=None, matches=None,
             details.append(f"Days to Cover {days_to_cover:.1f}일")
         add("공매도·숏커버 재료", min(earned, 6), 6, " · ".join(details))
 
-    # 최근 강한 촉매·예정 촉매 가점
+    # 최근 강한 촉매·예정 촉매는 참고 정보라 점수 반영을 작게 제한한다.
+    # 차트·거래량 신호가 매집 순위의 중심이어야 한다.
     if matches is None and not scheduled_catalyst:
         excluded.append("촉매")
     else:
         strong = strong_matches(matches or [])
         general = [m for m in (matches or []) if not m.get("negative")]
         if strong or scheduled_catalyst:
-            earned = 6
+            earned = ACCUM_CATALYST_MAX_POINTS
             detail = ("예정 촉매 있음" if scheduled_catalyst and not strong
                       else "강한 촉매: " + " · ".join(
                           m["label"] for m in strong[:2]))
         elif general:
-            earned, detail = 3, "일반 촉매 있음"
+            earned, detail = ACCUM_CATALYST_MAX_POINTS / 2, "일반 촉매 있음"
         else:
             earned, detail = 0, "최근 촉매 미확인"
-        add("최근·예정 촉매", earned, 6, detail)
+        add("최근·예정 촉매(참고)", earned, ACCUM_CATALYST_MAX_POINTS,
+            detail + " · 점수 반영 작음")
 
     # 가격이 아직 조용한 구간을 우대한다.
     if change is None:
@@ -4973,6 +4978,87 @@ def _accumulation_reasons(result, limit=3):
     return reasons
 
 
+
+def _catalyst_attachment_from_item(item):
+    """피드 항목에서 첨부용 촉매 정보를 뽑는다. 촉매가 없으면 None."""
+    text = f"{item.get('title', '')}\n{item.get('description', '')}"
+    matches = [m for m in detect_catalysts(text) if not m.get("negative")]
+    if not matches:
+        return None
+    ordered = strong_matches(matches) + [m for m in matches if not m["strong"]]
+    labels = [m["label"] for m in ordered[:2]]
+    reason = ""
+    for match in ordered:
+        reason = CATALYST_EXPLANATIONS.get(match["label"], "")
+        if reason:
+            break
+    if not reason:
+        reason = "최근 공시·뉴스에서 촉매로 볼 만한 내용이 감지됐어요."
+    source = item.get("source", "")
+    source_text = {
+        "SEC 공시 (8-K)": "SEC 8-K 공시",
+        "SEC 공시 (6-K)": "SEC 6-K 공시",
+    }.get(source, (source + " 보도자료") if source else "출처 확인 불가")
+    return {
+        "labels": labels,
+        "reason": reason,
+        "source": source_text,
+        "published_dt": item.get("published_dt"),
+        "published": item.get("published", ""),
+        "link": item.get("link", ""),
+    }
+
+
+def _attach_recent_catalysts(ctx, rows, catalyst_func=None, time_limit=None):
+    """매집 종목마다 최근 촉매 공시·뉴스를 찾아 row에 첨부한다.
+
+    피드는 한 번만 가져와 종목마다 재사용하고, 시간 제한을 넘기거나
+    조회에 실패해도 알림 자체는 막지 않는다.
+    """
+    rows = list(rows or [])
+    if not rows:
+        return rows
+    if catalyst_func is not None:
+        for row in rows:
+            try:
+                row["catalyst"] = catalyst_func(row["ticker"])
+            except Exception as e:
+                log("수집 실패", "매집 촉매 첨부", row.get("ticker"), repr(e))
+                row["catalyst"] = None
+            row["catalyst_checked"] = True
+        return rows
+    deadline = time.monotonic() + (
+        ACCUM_CATALYST_LOOKUP_SECONDS if time_limit is None
+        else float(time_limit))
+    feed_items = ctx.get("catalyst_feed_items")
+    if feed_items is None:
+        feed_items = []
+        for feed_url, source, feed_limit in SEC_CATALYST_FEEDS + PRESS_RELEASE_FEEDS:
+            if time.monotonic() >= deadline:
+                break
+            try:
+                feed_items.extend(fetch_feed_items(
+                    feed_url, source, limit=feed_limit))
+            except Exception as e:
+                log("수집 실패", "매집 촉매 피드", source, repr(e))
+        ctx["catalyst_feed_items"] = feed_items
+    for row in rows:
+        row["catalyst"] = None
+        row["catalyst_checked"] = True
+        if time.monotonic() >= deadline:
+            continue
+        ticker = row["ticker"]
+        info = ctx["by_ticker"].get(ticker, {})
+        for item in feed_items:
+            if not _item_matches_ticker(item, ticker, info):
+                continue
+            attachment = _catalyst_attachment_from_item(item)
+            if attachment:
+                row["catalyst"] = attachment
+                break
+    return rows
+
+
 def _format_accumulation_rows(scored, esc):
     lines = []
     for rank, row in enumerate(scored, 1):
@@ -5007,12 +5093,28 @@ def _format_accumulation_rows(scored, esc):
                 chart_bits.append(chart["candle_pattern"].split("(")[0])
             lines.append("   📈 " + esc(" · ".join(chart_bits))
                          + " — " + esc(chart["conclusion"]))
+        if row.get("catalyst_checked") or "catalyst" in row:
+            catalyst = row.get("catalyst")
+            if not catalyst:
+                lines.append("   📰 최근 촉매 공시·뉴스 없음")
+            else:
+                labels = " · ".join(catalyst.get("labels") or ["촉매 감지"])
+                lines.append(
+                    f"   📰 촉매: {esc(labels)} — {esc(catalyst.get('reason', ''))}")
+                time_lines = _published_time_lines(catalyst)
+                link = catalyst.get("link") or ""
+                link_text = (
+                    f' · <a href="{html.escape(link, quote=True)}">원문 보기</a>'
+                    if link else "")
+                lines.append(
+                    f"      {esc(catalyst.get('source', ''))} · "
+                    + esc(" · ".join(time_lines)) + link_text)
     return lines
 
 
 def build_accumulation_list_message(ctx, candidates=None, watchlist=None,
                                     market_func=None, fetch_func=None,
-                                    time_limit=None):
+                                    time_limit=None, catalyst_func=None):
     """0827 매집: 급등 전 매집 신호 종목 순위."""
     esc = lambda value: html.escape(str(value or ""))
     if candidates is None:
@@ -5043,6 +5145,7 @@ def build_accumulation_list_message(ctx, candidates=None, watchlist=None,
             "주말이나 미국 장 마감 시간에는 데이터가 오래됐거나 "
             "비어 있을 수 있어요."
         ), None
+    _attach_recent_catalysts(ctx, scored, catalyst_func=catalyst_func)
     now_et = datetime.now(ZoneInfo("America/New_York"))
     lines = [
         "🕵️ <b>0827 매집 · 급등 전 포착 순위</b>",
@@ -5069,7 +5172,8 @@ def build_accumulation_list_message(ctx, candidates=None, watchlist=None,
 
 def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
                               send_func=None, now=None, scored=None,
-                              fetch_func=None, market_func=None):
+                              fetch_func=None, market_func=None,
+                              catalyst_func=None):
     """매집 점수가 기준 이상이면 하루 1번만 자동 알림한다.
 
     자동 스캔은 ACCUM_AUTO_INTERVAL(기본 30분) 간격으로만 돌린다.
@@ -5116,6 +5220,7 @@ def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
     ]
     if not qualifying:
         return 0
+    _attach_recent_catalysts(ctx, qualifying, catalyst_func=catalyst_func)
     esc = lambda value: html.escape(str(value or ""))
     lines = [
         "🕵️ <b>매집 포착 알림 · 급등 전 신호</b>",
@@ -6635,13 +6740,43 @@ def self_test():
         ])
     assert accum_candidates[0]["symbol"] == "ABCD"
     assert accum_candidates[0]["source"] == "관심종목"
+    # 촉매는 첨부하되 매집 점수 반영은 작게 제한한다.
+    catalyst_component = [c for c in quiet_result["components"]
+                          if "촉매" in c[0]][0]
+    assert catalyst_component[2] <= 2, catalyst_component
+    no_catalyst_result = accumulation_score(quiet_market, quiet_ind, [], [])
+    assert abs(quiet_result["score"] - no_catalyst_result["score"]) < 3
+    attachment = _catalyst_attachment_from_item({
+        "title": "ABCD receives FDA approval (NASDAQ: ABCD)",
+        "description": "", "source": "SEC 공시 (8-K)",
+        "published_dt": datetime(2026, 12, 19, 14, 0, tzinfo=timezone.utc),
+        "link": "https://example.com/filing",
+    })
+    assert attachment and "FDA 승인·허가" in attachment["labels"]
+    assert attachment["source"] == "SEC 8-K 공시"
+    assert _catalyst_attachment_from_item({
+        "title": "ABCD announces quarterly update", "description": "",
+        "source": "PR Newswire"}) is None
+    catalyst_stub = lambda ticker: {
+        "labels": ["FDA 승인·허가"],
+        "reason": "FDA 승인 또는 허가가 확인됐어요.",
+        "source": "SEC 8-K 공시",
+        "published_dt": datetime(2026, 12, 19, 14, 0, tzinfo=timezone.utc),
+        "link": "https://example.com/filing",
+    } if ticker == "ABCD" else None
     accum_reply, accum_buttons = build_accumulation_list_message(
         accum_ctx, candidates=accum_candidates,
-        market_func=lambda ticker: accum_markets[ticker])
+        market_func=lambda ticker: accum_markets[ticker],
+        catalyst_func=catalyst_stub)
     assert "<b>1. ABCD</b>" in accum_reply and "매집 점수" in accum_reply
     assert "QRST" not in accum_reply and "EFGH" not in accum_reply
     assert "확률이 아니라 가능성" in accum_reply
     assert "📈 차트" in accum_reply
+    assert "📰 촉매: FDA 승인·허가" in accum_reply
+    assert "FDA 승인 또는 허가" in accum_reply
+    assert "2026-12-19 23:00 한국시간" in accum_reply
+    assert "미국 동부시간: 2026-12-19 09:00" in accum_reply
+    assert "https://example.com/filing" in accum_reply
     assert "tossinvest.com/stocks/ABCD/order" in accum_reply
     assert accum_buttons and "ABCD" in accum_buttons[0]["url"]
     assert len(accum_reply) <= 4096
@@ -6659,17 +6794,22 @@ def self_test():
     accum_now = datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc)
     assert check_accumulation_alerts(
         accum_alerts, accum_ctx, now=accum_now, scored=accum_scored,
-        send_func=lambda m, b=None: accum_sent.append(m)) == 1
+        send_func=lambda m, b=None: accum_sent.append(m),
+        catalyst_func=catalyst_stub) == 1
     assert "매집 포착 알림" in accum_sent[-1]
+    assert "📰 촉매: FDA 승인·허가" in accum_sent[-1]
     assert check_accumulation_alerts(
         accum_alerts, accum_ctx, now=accum_now, scored=accum_scored,
-        send_func=lambda m, b=None: accum_sent.append(m)) == 0
+        send_func=lambda m, b=None: accum_sent.append(m),
+        catalyst_func=lambda ticker: None) == 0
     assert len(accum_sent) == 1
     # 다음 날에는 다시 알릴 수 있다.
     assert check_accumulation_alerts(
         accum_alerts, accum_ctx,
         now=accum_now + timedelta(days=1), scored=accum_scored,
-        send_func=lambda m, b=None: accum_sent.append(m)) == 1
+        send_func=lambda m, b=None: accum_sent.append(m),
+        catalyst_func=lambda ticker: None) == 1
+    assert "최근 촉매 공시·뉴스 없음" in accum_sent[-1]
     # 마지막 스캔이 간격 안이면 후보 수집을 하지 않는다.
     interval_alerts = {"accumulation_last_scan": accum_now.isoformat()}
     assert check_accumulation_alerts(
