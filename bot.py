@@ -74,6 +74,8 @@ NEWSWIRE_RSS = "https://www.newswire.com/newsroom/rss"
 NASDAQ_HALTS_RSS = "https://www.nasdaqtrader.com/rss.aspx?feed=tradehalts"
 PDUFA_EVENTS_API = "https://www.pdufa.bio/api/v1/events"
 SHORT_INTEREST_API = "https://api.quotelinks.com/v1/short/{ticker}"
+# 원화 병기용 환율. 무료 공개 API이며 실패하면 원화 표시만 생략한다.
+FX_API_URL = os.environ.get("FX_API_URL", "https://open.er-api.com/v6/latest/USD")
 
 def _sec_atom(form_type, count=100):
     return (
@@ -645,6 +647,95 @@ def _fmt_price(value):
         if decimals < 2:
             text += "0" * (2 - decimals)
     return text
+
+
+# 실행 중 환율 캐시. fetched=True면 실패했어도 다시 조회하지 않는다.
+_FX_CACHE = {"rate": None, "as_of": "", "source": "", "fetched": False}
+_FX_FETCH_ENABLED = True
+
+
+def parse_fx_response(data):
+    """환율 API 응답에서 (USD/KRW, 기준시각, 출처)를 뽑는다. 실패 시 None.
+
+    open.er-api.com: {"result": "success", "rates": {"KRW": 1400.0},
+                      "time_last_update_utc": "..."}
+    frankfurter:     {"rates": {"KRW": 1400.0}, "date": "2026-12-19"}
+    """
+    if not isinstance(data, dict):
+        return None
+    if data.get("result") not in (None, "success"):
+        return None
+    rates = data.get("rates") or {}
+    try:
+        rate = float(rates.get("KRW"))
+    except (TypeError, ValueError):
+        return None
+    if rate <= 0:
+        return None
+    as_of = str(data.get("time_last_update_utc") or data.get("date") or "")
+    source = "open.er-api.com" if data.get("time_last_update_utc") else "frankfurter"
+    return rate, as_of, source
+
+
+def get_usd_krw(fetch_func=None):
+    """USD/KRW 환율을 실행 중 1번만 가져와 캐시한다. 실패하면 None."""
+    if _FX_CACHE["fetched"]:
+        return _FX_CACHE["rate"]
+    if not _FX_FETCH_ENABLED and fetch_func is None:
+        return None
+    _FX_CACHE["fetched"] = True
+    try:
+        raw = (fetch_func or (lambda url: fetch_text(url, timeout=10, retries=1)))(FX_API_URL)
+        data = json.loads(raw) if isinstance(raw, (str, bytes)) else raw
+        parsed = parse_fx_response(data)
+    except Exception as e:
+        log("수집 실패", "USD/KRW 환율", repr(e))
+        return None
+    if not parsed:
+        log("수집 실패", "USD/KRW 환율", "응답에서 KRW 환율을 찾지 못함")
+        return None
+    _FX_CACHE["rate"], _FX_CACHE["as_of"], _FX_CACHE["source"] = parsed
+    return _FX_CACHE["rate"]
+
+
+def _fmt_won(usd_value, rate=None):
+    """달러 금액을 원화로 바꾼 문자열. 환율이 없으면 빈 문자열."""
+    if rate is None:
+        rate = get_usd_krw()
+    if not rate or usd_value is None:
+        return ""
+    return f"약 {float(usd_value) * float(rate):,.0f}원"
+
+
+def _fmt_price_krw(value, rate=None):
+    """핵심 가격 표시: $1.20 (약 1,680원). 환율 실패 시 달러만."""
+    if value is None:
+        return "가격 확인 불가"
+    text = _fmt_price(value)
+    won = _fmt_won(value, rate)
+    return f"{text} ({won})" if won else text
+
+
+def _fmt_money_krw(value, rate=None):
+    """계산 금액 표시: $1,200 (약 1,680,000원). 환율 실패 시 달러만."""
+    if value is None:
+        return ""
+    text = _fmt_money(value)
+    won = _fmt_won(value, rate)
+    return f"{text} ({won})" if won else text
+
+
+def fx_note_line():
+    """환율 기준/출처 한 줄. 환율이 없으면 빈 문자열."""
+    rate = get_usd_krw()
+    if not rate:
+        return ""
+    note = f"💱 환율: 1달러 = 약 {rate:,.0f}원"
+    if _FX_CACHE.get("source"):
+        note += f" · 출처 {_FX_CACHE['source']}"
+    if _FX_CACHE.get("as_of"):
+        note += f" · 기준 {_FX_CACHE['as_of']}"
+    return note
 
 
 def _distance_text(target, current):
@@ -2094,7 +2185,7 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
     """한국어로, 한눈에 읽히게 구간을 나눠 보여준다."""
     esc = lambda s: html.escape(str(s or ""))
     price = market.get("price")
-    price_text = _fmt_price(price) if price is not None else "가격 확인 불가"
+    price_text = _fmt_price_krw(price) if price is not None else "가격 확인 불가"
     source = item.get("source", "")
     source_text = {
         "SEC 공시 (8-K)": "SEC 8-K 공시",
@@ -2208,6 +2299,9 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
     else:
         lines.append("• 본문과 과거 공시에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
 
+    fx_note = fx_note_line()
+    if fx_note:
+        lines += ["", fx_note]
     lines += [
         "",
         "아래 버튼을 누르면 토스 종목 화면이나 원문으로 이동해요.",
@@ -3014,7 +3108,7 @@ def _ticker_header(ticker, ctx, market, title):
     esc = lambda s: html.escape(str(s or ""))
     info = ctx["by_ticker"].get(ticker, {})
     price = market.get("price")
-    price_text = _fmt_price(price) if price is not None else "가격 확인 불가"
+    price_text = _fmt_price_krw(price) if price is not None else "가격 확인 불가"
     change = market.get("change_pct")
     change_text = f" · 전일 대비 {change:+.1f}%" if change is not None else ""
     return [
@@ -3322,6 +3416,9 @@ def build_report_messages(ticker, ctx):
 
     # 1부: 종목·현재 상태·뉴스/공시·위험
     first = _ticker_header(ticker, ctx, market, "📋 0827 종합 리포트")
+    fx_note = fx_note_line()
+    if fx_note:
+        first.append(fx_note)
     first += ["", "📊 <b>현재 상태</b>"]
     if market.get("volume") is not None:
         line = f"• 오늘 거래량 {_fmt_num(market['volume'])}"
@@ -3427,9 +3524,9 @@ def build_report_messages(ticker, ctx):
         target1, target2 = price + 2 * atr, price + 3 * atr
         risk = price - stop
         third.append(f"• ATR(14일) {_fmt_price(atr)} · 현재가의 {atr / price * 100:.1f}%")
-        third.append(f"• 손절 후보 {_fmt_price(stop)} (현재가 -1.5 ATR, {stop / price * 100 - 100:+.1f}%)")
-        third.append(f"• 목표1 {_fmt_price(target1)} (+2 ATR, 손익비 {(target1 - price) / risk:.1f}:1)")
-        third.append(f"• 목표2 {_fmt_price(target2)} (+3 ATR, 손익비 {(target2 - price) / risk:.1f}:1)")
+        third.append(f"• 손절 후보 {_fmt_price_krw(stop)} (현재가 -1.5 ATR, {stop / price * 100 - 100:+.1f}%)")
+        third.append(f"• 목표1 {_fmt_price_krw(target1)} (+2 ATR, 손익비 {(target1 - price) / risk:.1f}:1)")
+        third.append(f"• 목표2 {_fmt_price_krw(target2)} (+3 ATR, 손익비 {(target2 - price) / risk:.1f}:1)")
     else:
         third.append("• 일봉 자료가 부족해 ATR을 계산할 수 없어요.")
     third += ["", "🧨 <b>희석 오버행 가격대</b>"]
@@ -3463,16 +3560,16 @@ def build_report_messages(ticker, ctx):
     # 4부: 계산·수량 (기존 계산/수량 명령 내용)
     fourth = [f"🧮 <b>{esc(ticker)} 계산 · 수량</b>", ""]
     if price:
-        fourth.append(f"• 현재가 {_fmt_price(price)} 기준 상승 가격")
+        fourth.append(f"• 현재가 {_fmt_price_krw(price)} 기준 상승 가격")
         for pct in (10, 20, 50, 100):
             fourth.append(
-                f"  +{pct}% → {_fmt_price(price * (1 + pct / 100))}"
-                f" (1,000주면 +{_fmt_money(price * pct / 100 * 1000)})")
+                f"  +{pct}% → {_fmt_price_krw(price * (1 + pct / 100))}"
+                f" (1,000주면 +{_fmt_money_krw(price * pct / 100 * 1000)})")
         fourth.append(
             "• 평단 계산식: (평단 × 수량 + 추가가 × 추가수량) ÷ 전체 수량")
         fourth.append(
-            f"  예: 현재가에 1,000주 사면 {_fmt_money(price * 1000)}, "
-            f"10% 내리면 -{_fmt_money(price * 100)}")
+            f"  예: 현재가에 1,000주 사면 {_fmt_money_krw(price * 1000)}, "
+            f"10% 내리면 -{_fmt_money_krw(price * 100)}")
     else:
         fourth.append("• 현재가를 확인하지 못해 계산할 수 없어요.")
     fourth += ["", "📐 <b>적정 수량 예시</b>"]
@@ -3483,9 +3580,9 @@ def build_report_messages(ticker, ctx):
             if size:
                 fourth.append(
                     f"• 계좌 {_fmt_money(account)} · 리스크 2% · "
-                    f"손절 {_fmt_price(stop)} 기준 약 {size['shares']:,}주 "
-                    f"(포지션 {_fmt_money(size['position_value'])}, "
-                    f"최대 손실 {_fmt_money(size['max_loss'])})")
+                    f"손절 {_fmt_price_krw(stop)} 기준 약 {size['shares']:,}주 "
+                    f"(포지션 {_fmt_money_krw(size['position_value'])}, "
+                    f"최대 손실 {_fmt_money_krw(size['max_loss'])})")
         fourth.append(
             "• 수량 계산식: (계좌금액 × 리스크%) ÷ (진입가 - 손절가)")
     else:
@@ -3674,9 +3771,9 @@ def build_entry_message(ticker, ctx):
         target2 = price + 3 * atr
         risk = price - stop
         lines.append(f"• ATR(14일) {_fmt_price(atr)} · 현재가의 {atr / price * 100:.1f}%")
-        lines.append(f"• 손절 후보 {_fmt_price(stop)} (현재가 -1.5 ATR, {stop / price * 100 - 100:+.1f}%)")
-        lines.append(f"• 목표1 {_fmt_price(target1)} (+2 ATR, 손익비 {(target1 - price) / risk:.1f}:1)")
-        lines.append(f"• 목표2 {_fmt_price(target2)} (+3 ATR, 손익비 {(target2 - price) / risk:.1f}:1)")
+        lines.append(f"• 손절 후보 {_fmt_price_krw(stop)} (현재가 -1.5 ATR, {stop / price * 100 - 100:+.1f}%)")
+        lines.append(f"• 목표1 {_fmt_price_krw(target1)} (+2 ATR, 손익비 {(target1 - price) / risk:.1f}:1)")
+        lines.append(f"• 목표2 {_fmt_price_krw(target2)} (+3 ATR, 손익비 {(target2 - price) / risk:.1f}:1)")
     else:
         lines.append("• 일봉 자료가 부족해 ATR을 계산할 수 없어요.")
 
@@ -3927,8 +4024,11 @@ def _format_surge_list(scored):
         "미국 거래량 상위 종목 중 Nasdaq·NYSE·NYSE American, "
         "$0.10 이상 $5 미만만 골라 급등 점수순으로 정렬했어요.",
         f"기준 시각: 미국 동부 {now_et:%Y-%m-%d %H:%M}",
-        "",
     ]
+    fx_note = fx_note_line()
+    if fx_note:
+        lines.append(fx_note)
+    lines.append("")
     for rank, row in enumerate(scored, 1):
         market = row["market"]
         result = row["result"]
@@ -3946,7 +4046,7 @@ def _format_surge_list(scored):
             f"(<a href=\"{toss_url}\">토스</a>)"
         )
         lines.append(
-            f"   {esc(row['exchange'])} · {_fmt_price(market['price'])} · "
+            f"   {esc(row['exchange'])} · {_fmt_price_krw(market['price'])} · "
             f"{esc(change_text)} · 거래량 {esc(volume_text)} · {esc(rvol_text)}"
         )
         lines.append(
@@ -4041,7 +4141,7 @@ def check_surge_alerts(alerts, ctx, dry_run=False, send_func=None,
             f"<b>{esc(row['ticker'])}</b> · {esc(row['company'])} "
             f"(<a href=\"{toss_url}\">토스</a>)")
         lines.append(
-            f"   {esc(row['exchange'])} · {_fmt_price(market['price'])} · "
+            f"   {esc(row['exchange'])} · {_fmt_price_krw(market['price'])} · "
             f"{esc(change_text)} · {esc(rvol_text)}")
         lines.append(
             f"   급등 점수 <b>{result['score']:.1f}점 "
@@ -4515,7 +4615,7 @@ def _format_accumulation_rows(scored, esc):
             f"(<a href=\"{toss_url}\">토스</a>)"
         )
         lines.append(
-            f"   {esc(row['exchange'])} · {_fmt_price(market['price'])} · "
+            f"   {esc(row['exchange'])} · {_fmt_price_krw(market['price'])} · "
             f"{esc(change_text)} · 매집 점수 "
             f"<b>{result['score']:.1f}점 ({esc(result['grade'])})</b>"
         )
@@ -4567,8 +4667,11 @@ def build_accumulation_list_message(ctx, candidates=None, watchlist=None,
         "가격은 아직 조용한데 매집 신호가 쌓이는 종목을 점수순으로 "
         "정렬했어요. 당일 +20% 이상 이미 오른 종목은 제외했어요.",
         f"기준 시각: 미국 동부 {now_et:%Y-%m-%d %H:%M}",
-        "",
     ]
+    fx_note = fx_note_line()
+    if fx_note:
+        lines.append(fx_note)
+    lines.append("")
     lines.extend(_format_accumulation_rows(scored, esc))
     lines.extend([
         "",
@@ -4747,27 +4850,30 @@ def handle_command(command, alerts, ctx):
         market = _ctx_market(ctx, ticker)
         price = market.get("price")
         lines = [f"🧮 <b>{esc(ticker)} 평단 계산</b>", "",
-                 f"• 평단가 {_fmt_price(avg_price)} · {quantity:,.0f}주"
-                 f" · 매수금액 {_fmt_money(avg_price * quantity)}"]
+                 f"• 평단가 {_fmt_price_krw(avg_price)} · {quantity:,.0f}주"
+                 f" · 매수금액 {_fmt_money_krw(avg_price * quantity)}"]
         effective_avg, effective_qty = avg_price, quantity
         if len(numbers) == 4:
             added = calc_additional(avg_price, quantity, numbers[2], numbers[3])
             effective_avg, effective_qty = added["new_avg"], added["total_qty"]
             lines.append(f"• {_fmt_price(numbers[2])}에 {numbers[3]:,.0f}주 추가 매수 시")
-            lines.append(f"• <b>새 평단가 {_fmt_price(effective_avg)}</b>"
+            lines.append(f"• <b>새 평단가 {_fmt_price_krw(effective_avg)}</b>"
                          f" · 총 {effective_qty:,.0f}주"
-                         f" · 총 매수금액 {_fmt_money(added['total_cost'])}")
+                         f" · 총 매수금액 {_fmt_money_krw(added['total_cost'])}")
         if price is not None:
             result = calc_position(effective_avg, effective_qty, float(price))
-            lines.append(f"• 현재가 {_fmt_price(price)}")
-            lines.append(f"• 평가금액 {_fmt_money(result['value'])}")
+            lines.append(f"• 현재가 {_fmt_price_krw(price)}")
+            lines.append(f"• 평가금액 {_fmt_money_krw(result['value'])}")
             sign = "+" if result["profit"] >= 0 else "-"
-            lines.append(f"• 손익 <b>{sign}{_fmt_money(abs(result['profit']))}</b>"
+            lines.append(f"• 손익 <b>{sign}{_fmt_money_krw(abs(result['profit']))}</b>"
                          f" ({result['pct']:+.2f}%)")
             for pct in (10, 20, 50, 100):
                 lines.append(f"• 평단 대비 +{pct}% 가격: {_fmt_price(effective_avg * (1 + pct / 100))}")
         else:
             lines.append("• 현재가를 확인하지 못해 손익은 계산할 수 없어요.")
+        fx_note = fx_note_line()
+        if fx_note:
+            lines += ["", fx_note]
         return "\n".join(lines), _toss_buttons(ticker)
     return COMMAND_HELP, None
 
@@ -5356,6 +5462,8 @@ def run(dry_run=False, watch=False):
 
 
 def self_test():
+    global _FX_FETCH_ENABLED
+    _FX_FETCH_ENABLED = False  # 자체 테스트에서는 실제 환율 API를 부르지 않는다.
     # gzip 해제
     assert decode_bytes(gzip.compress("임상 결과".encode())) == "임상 결과"
 
@@ -6081,6 +6189,45 @@ def self_test():
     assert any("찾아봤지만" in line for line in empty_lines)
     # CIK 없으면 네트워크 없이 원래 본문 유지
     assert supplement_risk_terms("", "x")["text"] == "x"
+
+    # ---- 원화 표시: 환율 파싱/변환/실패 시 생략 ----
+    fx_parsed = parse_fx_response({
+        "result": "success", "rates": {"KRW": 1400.0},
+        "time_last_update_utc": "Sat, 19 Dec 2026 00:00:01 +0000"})
+    assert fx_parsed == (1400.0, "Sat, 19 Dec 2026 00:00:01 +0000",
+                         "open.er-api.com")
+    assert parse_fx_response({"rates": {"KRW": 1350.5},
+                              "date": "2026-12-19"})[0] == 1350.5
+    assert parse_fx_response({"result": "error", "rates": {"KRW": 1400}}) is None
+    assert parse_fx_response({"rates": {}}) is None
+    assert parse_fx_response(None) is None
+    assert _fmt_price_krw(1.20, rate=1400) == "$1.20 (약 1,680원)"
+    assert _fmt_money_krw(1200, rate=1400) == "$1.2K (약 1,680,000원)"
+    # 환율 조회 실패: 캐시에 실패를 남기고 원화만 생략, 다시 조회하지 않는다.
+    _FX_CACHE.update({"rate": None, "as_of": "", "source": "",
+                      "fetched": False})
+    fx_calls = []
+    def failing_fx(url):
+        fx_calls.append(url)
+        raise RuntimeError("network down")
+    assert get_usd_krw(fetch_func=failing_fx) is None
+    assert get_usd_krw(fetch_func=failing_fx) is None
+    assert len(fx_calls) == 1
+    assert _fmt_price_krw(1.20) == "$1.20"
+    assert fx_note_line() == ""
+    # 환율 성공: 캐시되고 기준/출처 줄이 나온다.
+    _FX_CACHE.update({"rate": None, "as_of": "", "source": "",
+                      "fetched": False})
+    ok_fx = lambda url: json.dumps({
+        "result": "success", "rates": {"KRW": 1400.0},
+        "time_last_update_utc": "Sat, 19 Dec 2026 00:00:01 +0000"})
+    assert get_usd_krw(fetch_func=ok_fx) == 1400.0
+    assert _fmt_price_krw(1.20) == "$1.20 (약 1,680원)"
+    fx_note = fx_note_line()
+    assert "1달러 = 약 1,400원" in fx_note and "open.er-api.com" in fx_note
+    # 이후 테스트/실행에 영향 없게 캐시를 비우고 조회 비활성 유지
+    _FX_CACHE.update({"rate": None, "as_of": "", "source": "",
+                      "fetched": True})
 
     log("SELF-TEST", "통과")
     return 0
