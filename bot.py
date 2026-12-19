@@ -24,7 +24,10 @@ import html
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -2736,7 +2739,8 @@ COMMAND_HELP = (
     "가짜 상승·진입·계산·수량까지 한 번에\n"
     "• <b>0827 급등</b> — 거래량 상위 $5 미만 종목 급등 점수 순위\n"
     "• <b>0827 매집</b> — 급등 전 매집 신호 종목 순위\n"
-    "• <b>알림 ABCD 1.50</b> — 1.50달러 도달 시 알림\n\n"
+    "• <b>알림 ABCD 1.50</b> — 1.50달러 도달 시 알림\n"
+    "• <b>거래내역 사진</b>을 보내면 원금·플러스·마이너스·총합을 정리해요\n\n"
     "설명·진짜·진입·계산·수량은 따로 외울 필요 없어요. "
     "<b>0827 티커</b>에 다 들어있어요.\n"
     "급등 점수 60점 이상 종목은 자동으로 알려드려요.\n\n"
@@ -4923,8 +4927,177 @@ def check_price_alerts(alerts, dry_run=False, send_func=None):
     return fired
 
 
+# ============================================================
+# 거래내역 사진/텍스트 정리 (OCR)
+# ============================================================
+_TRADE_KEYWORDS = ("매수", "매도", "입금", "출금", "손익", "수익", "손실",
+                   "이익", "원금", "투자금", "거래", "정산", "환전")
+_AMOUNT_RE = re.compile(
+    r"(?P<sign>[+\-−])?\s*(?P<cur>\$|USD|KRW)?\s*"
+    r"(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+    r"\s*(?P<unit>만원|원|달러|USD|KRW)?")
+
+
+def parse_trade_amounts(text):
+    """거래내역 텍스트에서 금액을 뽑아 부호·종류를 분류한다."""
+    entries = []
+    for raw_line in str(text or "").splitlines():
+        line = raw_line.strip()
+        if not line or re.search(r"(합계|총합|총액|소계)", line):
+            continue
+        for m in _AMOUNT_RE.finditer(line):
+            tail = line[m.end():m.end() + 2]
+            if tail.startswith("%") or tail.startswith("주"):
+                continue
+            num_text = m.group("num")
+            value = float(num_text.replace(",", ""))
+            unit = m.group("unit") or ""
+            if unit == "만원":
+                value *= 10000
+                unit = "원"
+            currency = "달러" if (m.group("cur") in ("$", "USD")
+                                  or unit in ("달러", "USD")) else "원"
+            has_marker = bool(m.group("sign") or m.group("cur") or unit
+                              or "," in num_text)
+            keyword = any(k in line for k in _TRADE_KEYWORDS)
+            if not has_marker and not (keyword and value >= 1000):
+                continue
+            if value == 0:
+                continue
+            # 날짜(2026-12-19 등) 조각 제외
+            if re.fullmatch(r"20\d{2}", num_text) and not unit:
+                continue
+            sign = m.group("sign")
+            if sign in ("-", "−"):
+                signed = -value
+            elif sign == "+":
+                signed = value
+            elif re.search(r"(손실|마이너스|매수|입금)", line):
+                signed = -value
+            elif re.search(r"(수익|이익|플러스|매도|출금|손익)", line):
+                signed = value
+            else:
+                signed = value
+            kind = ""
+            if re.search(r"(원금|투자금|입금|매수)", line):
+                kind = "원금"
+            elif re.search(r"(손익|수익|손실|이익)", line):
+                kind = "손익"
+            entries.append({"value": signed, "abs": value,
+                            "currency": currency, "kind": kind,
+                            "line": line[:80]})
+    return entries
+
+
+def summarize_trade_amounts(entries):
+    plus = sum(e["value"] for e in entries if e["value"] > 0)
+    minus = sum(e["value"] for e in entries if e["value"] < 0)
+    principal = sum(e["abs"] for e in entries if e["kind"] == "원금")
+    return {"plus": plus, "minus": minus, "net": plus + minus,
+            "principal": principal, "count": len(entries)}
+
+
+def _fmt_amount(value, currency="원"):
+    sign = "-" if value < 0 else ""
+    return f"{sign}{abs(value):,.0f}{currency}"
+
+
+def format_trade_summary(text, source="텍스트"):
+    entries = parse_trade_amounts(text)
+    lines = [f"🧾 <b>거래내역 정리 ({source})</b>", ""]
+    if not entries:
+        lines += ["금액을 찾지 못했어요.",
+                  "사진이 흐리거나 글자가 작으면 못 읽을 수 있어요. "
+                  "더 크게 찍어서 다시 보내주세요."]
+        return "\n".join(lines)
+    summary = summarize_trade_amounts(entries)
+    lines.append(f"찾은 금액 {summary['count']}개")
+    for e in entries[:30]:
+        mark = "➕" if e["value"] > 0 else "➖"
+        kind = f" ({e['kind']})" if e["kind"] else ""
+        lines.append(f"{mark} {_fmt_amount(e['value'], e['currency'])}{kind}")
+    if len(entries) > 30:
+        lines.append(f"… 외 {len(entries) - 30}개")
+    lines += ["",
+              f"플러스 합계: <b>{_fmt_amount(summary['plus'])}</b>",
+              f"마이너스 합계: <b>{_fmt_amount(summary['minus'])}</b>",
+              f"순합계: <b>{_fmt_amount(summary['net'])}</b>"]
+    if summary["principal"]:
+        lines.append(f"원금으로 보이는 금액: <b>{_fmt_amount(summary['principal'])}</b>")
+    snippet = "\n".join(
+        ln.strip() for ln in str(text or "").splitlines() if ln.strip())[:600]
+    if snippet:
+        lines += ["", "읽은 내용 일부:", html.escape(snippet)]
+    lines += ["", "⚠️ 숫자를 잘못 읽었을 수 있어요. 위 금액이 맞는지 꼭 확인해주세요."]
+    return "\n".join(lines)[:4096]
+
+
+def looks_like_trade_text(text):
+    entries = parse_trade_amounts(text)
+    if len(entries) >= 3:
+        return True
+    return len(entries) >= 2 and any(k in str(text) for k in _TRADE_KEYWORDS)
+
+
+def extract_photo_file_id(message):
+    photos = (message or {}).get("photo") or []
+    if not photos:
+        return ""
+    biggest = max(photos, key=lambda ph: int(ph.get("file_size") or 0)
+                  or int(ph.get("width") or 0) * int(ph.get("height") or 0))
+    return str(biggest.get("file_id") or "")
+
+
+def download_telegram_photo(file_id):
+    info = telegram_api("getFile", {"file_id": file_id}) or {}
+    file_path = info.get("file_path")
+    if not file_path:
+        raise RuntimeError("사진 파일을 찾지 못했어요.")
+    url = f"https://api.telegram.org/file/bot{TELEGRAM_TOKEN}/{file_path}"
+    req = urllib.request.Request(url)
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return resp.read()
+
+
+def ocr_image_bytes(data):
+    exe = shutil.which("tesseract")
+    if not exe:
+        raise RuntimeError("사진 글자 읽기(OCR)가 아직 설치되지 않았어요.")
+    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+        tmp.write(data)
+        tmp_path = tmp.name
+    try:
+        result = subprocess.run(
+            [exe, tmp_path, "stdout", "-l", "kor+eng", "--psm", "6"],
+            capture_output=True, text=True, timeout=60)
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+    if result.returncode != 0:
+        raise RuntimeError("사진 글자를 읽지 못했어요. 더 선명하게 찍어주세요.")
+    return result.stdout or ""
+
+
+def handle_photo_message(message):
+    file_id = extract_photo_file_id(message)
+    if not file_id:
+        return "사진을 찾지 못했어요. 다시 보내주세요."
+    try:
+        text = ocr_image_bytes(download_telegram_photo(file_id))
+    except Exception as e:
+        log("거래내역 사진 OCR 실패", repr(e))
+        return ("사진을 읽지 못했어요... 더 크고 선명하게 찍어서 "
+                "다시 보내주시거나, 거래내역을 텍스트로 보내주세요.")
+    caption = str((message or {}).get("caption") or "")
+    return format_trade_summary((caption + "\n" + text).strip(), source="사진")
+
+
+
 def process_telegram_commands(alerts, by_ticker, by_cik, dry_run=False,
-                              updates=None, send_func=None, watchlist=None):
+                              updates=None, send_func=None, watchlist=None,
+                              photo_handler=None):
     """새 텔레그램 메시지를 읽어 명령에 답장한다. 처리 건수를 돌려준다.
 
     - TELEGRAM_CHAT_ID와 같은 채팅 메시지만 처리한다.
@@ -4958,14 +5131,20 @@ def process_telegram_commands(alerts, by_ticker, by_cik, dry_run=False,
         chat_id = str((message.get("chat") or {}).get("id", ""))
         text = message.get("text", "")
         try:
-            if chat_id == str(TELEGRAM_CHAT_ID) and text:
-                command = parse_command(text)
-                if command is None:
-                    reply, buttons = (
-                        "명령을 이해하지 못했어요. <b>0827</b>이라고 보내면 "
-                        "사용법을 알려드릴게요.", None)
+            if chat_id == str(TELEGRAM_CHAT_ID) and (text or message.get("photo")):
+                if message.get("photo"):
+                    reply = (photo_handler or handle_photo_message)(message)
+                    buttons = None
                 else:
-                    reply, buttons = handle_command(command, alerts, ctx)
+                    command = parse_command(text)
+                    if command is None and looks_like_trade_text(text):
+                        reply, buttons = format_trade_summary(text), None
+                    elif command is None:
+                        reply, buttons = (
+                            "명령을 이해하지 못했어요. <b>0827</b>이라고 보내면 "
+                            "사용법을 알려드릴게요.", None)
+                    else:
+                        reply, buttons = handle_command(command, alerts, ctx)
                 replies = reply if isinstance(reply, list) else [reply]
                 if dry_run:
                     log("DRY-RUN 명령 답장 예정", text[:80])
@@ -6145,6 +6324,46 @@ def self_test():
             dry_alerts, by_ticker, by_cik, dry_run=True,
             updates=updates, send_func=fake_send)
         assert handled == 1 and dry_alerts["telegram_offset"] == 10
+
+        # 거래내역 금액 파싱/합계
+        trade_text = ("입금 1,000,000원\n매수 500,000원\n"
+                      "수익 +120,000원\n손실 -30,000원\n매도 $200")
+        trade_entries = parse_trade_amounts(trade_text)
+        trade_summary = summarize_trade_amounts(trade_entries)
+        assert trade_summary["count"] == 5
+        assert trade_summary["plus"] == 120200
+        assert trade_summary["minus"] == -1530000
+        assert trade_summary["net"] == -1409800
+        assert trade_summary["principal"] == 1500000
+        trade_reply = format_trade_summary(trade_text)
+        assert "플러스 합계" in trade_reply and "순합계" in trade_reply
+        assert "잘못 읽었을 수" in trade_reply
+        assert looks_like_trade_text(trade_text)
+        assert not looks_like_trade_text("0827 ABCD")
+        assert "거래내역 사진" in COMMAND_HELP
+        # photo 메시지 인식: 가장 큰 사진 선택 + 답장
+        assert extract_photo_file_id({"photo": [
+            {"file_id": "small", "file_size": 100},
+            {"file_id": "big", "file_size": 999}]}) == "big"
+        sent_messages.clear()
+        photo_alerts = {"telegram_offset": 20}
+        photo_updates = [{"update_id": 20, "message": {"message_id": 9,
+            "chat": {"id": 12345},
+            "photo": [{"file_id": "big", "file_size": 999}]}}]
+        handled = process_telegram_commands(
+            photo_alerts, by_ticker, by_cik, updates=photo_updates,
+            send_func=fake_send,
+            photo_handler=lambda msg: format_trade_summary(trade_text, "사진"))
+        assert handled == 1 and "거래내역 정리 (사진)" in sent_messages[-1]
+        # 텍스트 거래내역도 정리, 기존 명령은 그대로
+        sent_messages.clear()
+        text_alerts = {"telegram_offset": 30}
+        text_updates = [{"update_id": 30, "message": {"message_id": 10,
+            "chat": {"id": 12345}, "text": trade_text}}]
+        handled = process_telegram_commands(
+            text_alerts, by_ticker, by_cik, updates=text_updates,
+            send_func=fake_send)
+        assert handled == 1 and "거래내역 정리" in sent_messages[-1]
     finally:
         TELEGRAM_CHAT_ID = saved_chat_id
         get_alpaca_info = saved_get_alpaca
