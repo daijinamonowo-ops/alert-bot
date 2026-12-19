@@ -2,7 +2,7 @@
  "accumulation_alerts": {
   "ATER": "2026-12-18"
  },
- "accumulation_last_scan": "2026-12-19T03:25:23.886103+00:00",
+ "accumulation_last_scan": "2026-12-19T03:29:40.154271+00:00",
  "counter": 145,
  "halts": {
   "ARAY|LUDP|2026-12-18T05:00:00+00:00": {
@@ -307,5 +307,5 @@
   "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|S": "2026-12-18T22:18:06.007519+00:00",
   "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|U": "2026-12-18T22:18:06.943799+00:00"
  },
- "telegram_offset": 431057585
+ "telegram_offset": 431057586
 }
