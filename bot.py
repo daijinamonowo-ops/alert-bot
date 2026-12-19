@@ -2640,6 +2640,7 @@ COMMAND_HELP = (
     "🤖 <b>사용할 수 있는 명령</b>\n\n"
     "• <b>0827 ABCD</b> — 설명·급등 점수·가짜 상승·진입까지 종합 리포트\n"
     "• <b>0827 급등</b> — 거래량 상위 $5 미만 종목 급등 점수 순위\n"
+    "• <b>0827 매집</b> — 급등 전 매집 신호 종목 순위\n"
     "• <b>설명 ABCD</b> — 회사·현재가·최근 뉴스/공시·위험 정리\n"
     "• <b>계산 ABCD 1.20 1000</b> — 평단가 1.20, 1000주 기준 손익·상승률\n"
     "• <b>계산 ABCD 1.20 1000 0.90 500</b> — 0.90에 500주 추가 매수 후 새 평단\n"
@@ -2660,6 +2661,8 @@ def parse_command(text):
         return None
     if re.fullmatch(r"(?:0827(?:\s+|/)?)?급등", raw) or raw == "/급등":
         return {"name": "급등"}
+    if re.fullmatch(r"(?:0827(?:\s+|/)?)?매집", raw) or raw == "/매집":
+        return {"name": "매집"}
     report_match = re.fullmatch(
         r"0827(?:\s+|/)?(\$?[A-Za-z][A-Za-z0-9.\-]{0,9})?", raw)
     if report_match:
@@ -2973,9 +2976,10 @@ def find_recent_items(ticker, by_ticker, by_cik, limit=3):
     return found
 
 
-def _command_context(by_ticker, by_cik):
+def _command_context(by_ticker, by_cik, watchlist=None):
     return {"by_ticker": by_ticker, "by_cik": by_cik,
-            "market": {}, "items": {}, "text": {}}
+            "market": {}, "items": {}, "text": {},
+            "watchlist": watchlist or {}}
 
 
 def _ctx_market(ctx, ticker):
@@ -3915,6 +3919,544 @@ def build_surge_list_message(ctx, candidates=None, market_func=None,
     return message, _toss_buttons(scored[0]["ticker"])
 
 
+
+# ============================================================
+# 0827 매집: 급등 전 매집 포착 (가격은 조용한데 신호가 쌓이는 종목)
+# ============================================================
+ACCUM_LIST_MAX_SCORED = int(os.environ.get("ACCUM_LIST_MAX_SCORED", "15"))
+ACCUM_LIST_MAX_LOOKUPS = int(os.environ.get("ACCUM_LIST_MAX_LOOKUPS", "50"))
+ACCUM_LIST_TIME_LIMIT = float(os.environ.get("ACCUM_LIST_TIME_LIMIT", "90"))
+ACCUM_AUTO_THRESHOLD = float(os.environ.get("ACCUM_AUTO_THRESHOLD", "70"))
+ACCUM_AUTO_INTERVAL = float(os.environ.get("ACCUM_AUTO_INTERVAL", "1800"))
+
+
+def accumulation_score(market, indicators=None, matches=None,
+                       overhang_points=None, scheduled_catalyst=False):
+    """급등 전 매집 점수(0~100). 이미 크게 오른 종목은 감점한다.
+
+    반환 dict 형식은 surge_score와 같다.
+    """
+    ind = indicators if indicators is not None else compute_trader_indicators(
+        market,
+        float_shares=(market.get("short") or {}).get("float_shares"),
+        shares_outstanding=(market.get("short") or {}).get("shares_outstanding"),
+    )
+    price = float(market["price"]) if market.get("price") else None
+    change = market.get("change_pct")
+    components = []
+    excluded = []
+
+    def add(label, earned, maximum, detail):
+        components.append((label, round(float(earned), 1), float(maximum), detail))
+
+    # OBV: 가격 횡보 중 OBV 상승(다이버전스)이 급등 전 대표 신호다.
+    if ind.get("obv_up") is None:
+        excluded.append("OBV")
+    elif ind.get("obv_divergence"):
+        add("OBV 다이버전스", 14, 14, "가격은 조용한데 OBV 상승")
+    elif ind["obv_up"]:
+        add("OBV 추세", 9, 14, "OBV 상승 추세")
+    else:
+        add("OBV 추세", 0, 14, "OBV 하락/정체")
+
+    cmf = ind.get("cmf")
+    if cmf is None:
+        excluded.append("CMF")
+    else:
+        add("CMF(자금 흐름)", _tier_score(
+            cmf, [(-0.1, 1), (0, 4), (0.05, 7), (0.1, 10), (0.25, 12)]),
+            12, f"{cmf:+.2f}")
+
+    up_down = ind.get("up_down_ratio")
+    if up_down is None:
+        excluded.append("Up/Down Volume")
+    else:
+        add("Up/Down Volume Ratio", _tier_score(
+            up_down, [(0.7, 1), (1, 4), (1.5, 7), (2, 9), (3, 10)]),
+            10, f"{up_down:.1f}x")
+
+    if ind.get("higher_lows") is None:
+        excluded.append("Higher Lows")
+    else:
+        add("Higher Lows(저점 상승)", 8 if ind["higher_lows"] else 0, 8,
+            "최근 3일 저점 상승" if ind["higher_lows"] else "저점 상승 미확인")
+
+    # Volume Dry-Up 후 거래량 증가 시작: 최근 5일 거래량이 마른 뒤
+    # 오늘 거래량이 완만하게 늘기 시작하는 구간을 우대한다.
+    bars = []
+    for bar in market.get("bars") or []:
+        try:
+            bars.append({"h": float(bar["h"]), "v": float(bar["v"])})
+        except (KeyError, TypeError, ValueError):
+            continue
+    rvol = ind.get("rvol20")
+    if len(bars) < 10:
+        excluded.append("Volume Dry-Up→증가 시작")
+    else:
+        prior = bars[-20:]
+        avg20 = sum(b["v"] for b in prior) / len(prior)
+        avg5 = sum(b["v"] for b in bars[-5:]) / 5
+        dry = bool(avg20 > 0 and avg5 < avg20 * 0.75)
+        rising = bool(rvol is not None and 1.2 <= rvol <= 5)
+        if dry and rising:
+            earned, detail = 10, "거래량 마름 뒤 증가 시작"
+        elif dry:
+            earned, detail = 6, "거래량이 마른 상태(증가 시작 전)"
+        elif ind.get("dry_up_expansion"):
+            earned, detail = 7, "거래량 마름 뒤 급증"
+        elif rising:
+            earned, detail = 4, "거래량 증가 중"
+        else:
+            earned, detail = 0, "패턴 미확인"
+        add("Volume Dry-Up→증가 시작", earned, 10, detail)
+
+    # RVOL은 1.5~4배의 완만한 증가를 우대하고 과열은 감점한다.
+    if rvol is None:
+        excluded.append("RVOL")
+    else:
+        if rvol < 0.8:
+            earned = 1
+        elif rvol < 1.2:
+            earned = 4
+        elif rvol < 1.5:
+            earned = 8
+        elif rvol <= 4:
+            earned = 12
+        elif rvol <= 6:
+            earned = 8
+        elif rvol <= 10:
+            earned = 4
+        else:
+            earned = 1
+        add("RVOL(완만한 증가 우대)", earned, 12, f"{rvol:.2f}x")
+
+    # 20일 고점 돌파 직전(근접)을 우대한다.
+    if not price or len(bars) < 5:
+        excluded.append("20일 고점 근접")
+    else:
+        prior_high = max(b["h"] for b in bars[-20:])
+        distance = (price / prior_high - 1) * 100 if prior_high else 0
+        if -3 <= distance < 0:
+            earned = 10
+        elif -7 <= distance < -3:
+            earned = 8
+        elif -15 <= distance < -7:
+            earned = 5
+        elif -25 <= distance < -15:
+            earned = 2
+        elif 0 <= distance <= 5:
+            earned = 7
+        elif distance > 5:
+            earned = 3
+        else:
+            earned = 0
+        add("20일 고점 근접(돌파 직전)", earned, 10,
+            "돌파" if distance >= 0 else f"고점까지 {-distance:.1f}% 남음")
+
+    short = market.get("short") or {}
+    float_shares = short.get("float_shares")
+    shares_out = short.get("shares_outstanding")
+    base = float_shares or shares_out
+    if not base:
+        excluded.append("저유통주식수(Float)")
+    else:
+        earned = 8 if base <= 3_000_000 else 7 if base <= 5_000_000 else \
+            6 if base <= 10_000_000 else 4 if base <= 20_000_000 else \
+            2 if base <= 50_000_000 else 0
+        basis = "유통주식" if float_shares else "발행주식"
+        if not float_shares:
+            earned = min(earned, 4)
+        add("저유통주식수(Float)", earned, 8,
+            f"{basis} {_fmt_num(base)}")
+
+    short_percent = short.get("short_percent")
+    days_to_cover = short.get("days_to_cover")
+    if short_percent is None and days_to_cover is None:
+        excluded.append("공매도 비율")
+    else:
+        earned = 0.0
+        details = []
+        if short_percent is not None:
+            earned += _tier_score(short_percent, [(5, 1), (10, 2.5), (20, 4)])
+            details.append(f"공매도 {short_percent:.1f}%")
+        if days_to_cover is not None:
+            earned += _tier_score(days_to_cover, [(1, 0.5), (3, 1.5), (5, 2)])
+            details.append(f"Days to Cover {days_to_cover:.1f}일")
+        add("공매도·숏커버 재료", min(earned, 6), 6, " · ".join(details))
+
+    # 최근 강한 촉매·예정 촉매 가점
+    if matches is None and not scheduled_catalyst:
+        excluded.append("촉매")
+    else:
+        strong = strong_matches(matches or [])
+        general = [m for m in (matches or []) if not m.get("negative")]
+        if strong or scheduled_catalyst:
+            earned = 6
+            detail = ("예정 촉매 있음" if scheduled_catalyst and not strong
+                      else "강한 촉매: " + " · ".join(
+                          m["label"] for m in strong[:2]))
+        elif general:
+            earned, detail = 3, "일반 촉매 있음"
+        else:
+            earned, detail = 0, "최근 촉매 미확인"
+        add("최근·예정 촉매", earned, 6, detail)
+
+    # 가격이 아직 조용한 구간을 우대한다.
+    if change is None:
+        excluded.append("가격 조용함")
+    else:
+        if -3 <= change <= 3:
+            earned = 4
+        elif 3 < change <= 8:
+            earned = 3
+        elif 8 < change <= 15:
+            earned = 1
+        elif -8 <= change < -3:
+            earned = 1
+        else:
+            earned = 0
+        add("가격 아직 조용함", earned, 4, f"당일 {change:+.1f}%")
+
+    penalties = []
+    if ind.get("distribution"):
+        penalties.append(("Distribution(분산 의심)", 20,
+                          "거래량 폭증인데 하락/저가 마감"))
+    if change is not None and change >= 20:
+        penalties.append(("이미 급등", 25,
+                          f"당일 {change:+.1f}%로 급등 후 구간"))
+    elif change is not None and change >= 15:
+        penalties.append(("상승 과열", 10, f"당일 {change:+.1f}%"))
+    if rvol is not None and rvol > 10:
+        penalties.append(("RVOL 과열", 8, f"RVOL {rvol:.1f}x"))
+    if price and overhang_points:
+        worst = None
+        for kind, point in overhang_points:
+            distance = (float(point) / price - 1) * 100
+            if 0 <= distance <= 15:
+                penalty = 12
+                detail = f"{kind} {_fmt_price(point)}가 현재가 바로 위({distance:+.1f}%)"
+            elif distance < 0:
+                penalty = 8
+                detail = f"{kind} {_fmt_price(point)}가 현재가 아래({distance:+.1f}%)라 행사·전환 매도 가능"
+            elif distance <= 50:
+                penalty = 5
+                detail = f"{kind} {_fmt_price(point)}가 현재가 위({distance:+.1f}%)"
+            else:
+                penalty = 2
+                detail = f"{kind} {_fmt_price(point)}가 현재가보다 많이 위({distance:+.1f}%)"
+            if worst is None or penalty > worst[1]:
+                worst = ("희석 오버행", penalty, detail)
+        if worst:
+            penalties.append(worst)
+
+    earned_total = sum(item[1] for item in components)
+    available_max = sum(item[2] for item in components)
+    normalized = (earned_total / available_max * 100) if available_max else 0.0
+    score = max(0.0, min(100.0, normalized - sum(p[1] for p in penalties)))
+    if score >= 75:
+        grade = "강함"
+    elif score >= 60:
+        grade = "주목"
+    elif score >= 45:
+        grade = "보통"
+    elif score >= 30:
+        grade = "약함"
+    else:
+        grade = "낮음"
+    return {
+        "score": round(score, 1), "grade": grade,
+        "components": components, "penalties": penalties,
+        "excluded": excluded, "raw": round(earned_total, 1),
+        "available_max": available_max, "normalized": round(normalized, 1),
+    }
+
+
+def _accumulation_candidates(ctx, watchlist=None, fetch_func=None):
+    """관심종목(watchlist)을 앞에 두고 거래량·상승률 상위를 합친다."""
+    candidates = []
+    known = set()
+    for ticker, entry in (watchlist or {}).items():
+        symbol = _valid_ticker(ticker)
+        if not symbol or symbol in known:
+            continue
+        known.add(symbol)
+        catalysts = []
+        if isinstance(entry, dict):
+            catalysts = [{"label": str(label), "strong": True,
+                          "negative": False}
+                         for label in (entry.get("catalysts") or [])]
+        candidates.append({"symbol": symbol, "source": "관심종목",
+                           "matches": catalysts or None})
+    for row in (fetch_func or fetch_surge_candidates)():
+        symbol = _valid_ticker(row.get("symbol"))
+        if symbol and symbol not in known:
+            known.add(symbol)
+            candidates.append(row)
+    return candidates
+
+
+def score_accumulation_candidates(ctx, candidates, market_func=None,
+                                  max_scored=None, max_lookups=None,
+                                  time_limit=None):
+    """후보를 거래소·가격·급등 여부로 거르고 매집 점수를 계산한다."""
+    get_market = market_func or (lambda ticker: _ctx_market(ctx, ticker))
+    deadline = time.monotonic() + (
+        ACCUM_LIST_TIME_LIMIT if time_limit is None else float(time_limit))
+    max_scored = ACCUM_LIST_MAX_SCORED if max_scored is None else max_scored
+    max_lookups = ACCUM_LIST_MAX_LOOKUPS if max_lookups is None else max_lookups
+    scored = []
+    lookups = 0
+    for candidate in candidates or []:
+        if len(scored) >= max_scored:
+            break
+        if lookups >= max_lookups or time.monotonic() >= deadline:
+            break
+        ticker = _valid_ticker(candidate.get("symbol"))
+        info = ctx["by_ticker"].get(ticker, {})
+        exchange = str(info.get("exchange") or "").strip()
+        if not ticker or exchange.lower() not in ALLOWED_EXCHANGES:
+            continue
+        if _security_rank(ticker, info)[1]:
+            continue
+        siblings = [t for t in ctx["by_cik"].get(
+            str(info.get("cik", "")).lstrip("0"), []) if t in ctx["by_ticker"]]
+        if siblings and ticker != min(
+                siblings, key=lambda t: _security_rank(t, ctx["by_ticker"][t])):
+            continue
+        lookups += 1
+        try:
+            market = dict(get_market(ticker) or {})
+        except Exception as e:
+            log("수집 실패", "매집 후보 시세", ticker, repr(e))
+            continue
+        price = market.get("price")
+        try:
+            price = float(price) if price is not None else None
+        except (TypeError, ValueError):
+            price = None
+        if price is None or not (0.10 <= price < 5.00):
+            continue
+        market["price"] = price
+        if market.get("volume") is None and candidate.get("volume") is not None:
+            market["volume"] = candidate["volume"]
+        if market.get("change_pct") is None \
+                and candidate.get("percent_change") is not None:
+            market["change_pct"] = candidate["percent_change"]
+        # 이미 크게 오른 종목은 급등 전 포착 대상에서 제외한다.
+        if market.get("change_pct") is not None \
+                and float(market["change_pct"]) >= 20:
+            continue
+        short = market.get("short") or {}
+        indicators = compute_trader_indicators(
+            market,
+            float_shares=short.get("float_shares"),
+            shares_outstanding=short.get("shares_outstanding"),
+        )
+        result = accumulation_score(
+            market, indicators, candidate.get("matches"),
+            candidate.get("overhang_points") or market.get("overhang_points"),
+            scheduled_catalyst=bool(candidate.get("scheduled_catalyst")
+                                    or market.get("scheduled_catalyst")),
+        )
+        scored.append({
+            "ticker": ticker,
+            "company": info.get("name") or "회사명 확인 불가",
+            "exchange": exchange,
+            "market": market,
+            "indicators": indicators,
+            "result": result,
+            "candidate_volume": candidate.get("volume"),
+            "source": candidate.get("source") or "거래량 상위",
+        })
+    scored.sort(
+        key=lambda row: (
+            row["result"]["score"],
+            float(row["market"].get("volume")
+                  or row["candidate_volume"] or 0),
+        ),
+        reverse=True,
+    )
+    return scored
+
+
+def _accumulation_reasons(result, limit=3):
+    components = sorted(
+        result.get("components") or [],
+        key=lambda item: (item[1] / item[2] if item[2] else 0, item[1]),
+        reverse=True,
+    )
+    reasons = []
+    for label, earned, maximum, detail in components:
+        if earned <= 0 or not maximum or earned / maximum < 0.5:
+            continue
+        short_label = re.sub(r"\(.*\)", "", label).strip()
+        reasons.append(f"{short_label}: {detail}")
+        if len(reasons) >= limit:
+            break
+    for kind, penalty, detail in result.get("penalties") or []:
+        reasons.append(f"{kind} -{penalty:g}점 ({detail})")
+    return reasons
+
+
+def _format_accumulation_rows(scored, esc):
+    lines = []
+    for rank, row in enumerate(scored, 1):
+        market = row["market"]
+        result = row["result"]
+        change = market.get("change_pct")
+        change_text = f"{change:+.1f}%" if change is not None else "등락률 확인 불가"
+        toss_url = html.escape(toss_stock_url(row["ticker"]), quote=True)
+        lines.append(
+            f"<b>{rank}. {esc(row['ticker'])}</b> · {esc(row['company'])} "
+            f"(<a href=\"{toss_url}\">토스</a>)"
+        )
+        lines.append(
+            f"   {esc(row['exchange'])} · {_fmt_price(market['price'])} · "
+            f"{esc(change_text)} · 매집 점수 "
+            f"<b>{result['score']:.1f}점 ({esc(result['grade'])})</b>"
+        )
+        reasons = _accumulation_reasons(result)
+        if reasons:
+            lines.append("   " + esc(" · ".join(reasons[:2])))
+            if len(reasons) > 2:
+                lines.append("   " + esc(" · ".join(reasons[2:])))
+    return lines
+
+
+def build_accumulation_list_message(ctx, candidates=None, watchlist=None,
+                                    market_func=None, fetch_func=None,
+                                    time_limit=None):
+    """0827 매집: 급등 전 매집 신호 종목 순위."""
+    esc = lambda value: html.escape(str(value or ""))
+    if candidates is None:
+        try:
+            candidates = _accumulation_candidates(
+                ctx, watchlist if watchlist is not None
+                else ctx.get("watchlist"), fetch_func=fetch_func)
+        except Exception as e:
+            log("수집 실패", "매집 후보 수집", repr(e))
+            return (
+                "🕵️ <b>0827 매집</b>\n\n"
+                "후보 종목을 가져오지 못했어요. 잠시 뒤 다시 보내주세요."
+            ), None
+    if not candidates:
+        return (
+            "🕵️ <b>0827 매집</b>\n\n"
+            "지금은 후보 종목 데이터가 없어요. "
+            "주말이나 미국 장 마감 시간에는 비어 있을 수 있어요."
+        ), None
+    scored = score_accumulation_candidates(
+        ctx, candidates, market_func=market_func, time_limit=time_limit)
+    if not scored:
+        return (
+            "🕵️ <b>0827 매집</b>\n\n"
+            "관심종목·거래량 상위 중 Nasdaq·NYSE·NYSE American 상장이고 "
+            "$0.10 이상 $5 미만이며 아직 크게 오르지 않은 종목을 "
+            "찾지 못했어요.\n"
+            "주말이나 미국 장 마감 시간에는 데이터가 오래됐거나 "
+            "비어 있을 수 있어요."
+        ), None
+    now_et = datetime.now(ZoneInfo("America/New_York"))
+    lines = [
+        "🕵️ <b>0827 매집 · 급등 전 포착 순위</b>",
+        "",
+        "가격은 아직 조용한데 매집 신호가 쌓이는 종목을 점수순으로 "
+        "정렬했어요. 당일 +20% 이상 이미 오른 종목은 제외했어요.",
+        f"기준 시각: 미국 동부 {now_et:%Y-%m-%d %H:%M}",
+        "",
+    ]
+    lines.extend(_format_accumulation_rows(scored, esc))
+    lines.extend([
+        "",
+        "급등 전 포착은 확률이 아니라 가능성이에요. "
+        "자세히 보려면 <b>0827 티커</b>라고 보내주세요.",
+    ])
+    message = "\n".join(lines)
+    if len(message) > 4096:
+        message = message[:4090].rstrip() + "…"
+    return message, _toss_buttons(scored[0]["ticker"])
+
+
+def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
+                              send_func=None, now=None, scored=None,
+                              fetch_func=None, market_func=None):
+    """매집 점수가 기준 이상이면 하루 1번만 자동 알림한다.
+
+    자동 스캔은 ACCUM_AUTO_INTERVAL(기본 30분) 간격으로만 돌린다.
+    발송한 종목 수를 돌려준다.
+    """
+    now = now or datetime.now(timezone.utc)
+    if scored is None:
+        last = alerts.get("accumulation_last_scan")
+        if last:
+            try:
+                last_dt = datetime.fromisoformat(str(last))
+                if last_dt.tzinfo is None:
+                    last_dt = last_dt.replace(tzinfo=timezone.utc)
+                if (now - last_dt).total_seconds() < ACCUM_AUTO_INTERVAL:
+                    return 0
+            except ValueError:
+                pass
+        if not dry_run:
+            alerts["accumulation_last_scan"] = now.isoformat()
+        try:
+            candidates = _accumulation_candidates(
+                ctx, watchlist if watchlist is not None
+                else ctx.get("watchlist"), fetch_func=fetch_func)
+        except Exception as e:
+            log("수집 실패", "매집 자동 스캔 후보", repr(e))
+            return 0
+        scored = score_accumulation_candidates(
+            ctx, candidates, market_func=market_func,
+            max_scored=10, max_lookups=30, time_limit=60)
+    today = now.astimezone(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+    sent_map = alerts.get("accumulation_alerts")
+    if not isinstance(sent_map, dict):
+        sent_map = {}
+        alerts["accumulation_alerts"] = sent_map
+    qualifying = [
+        row for row in scored
+        if row["result"]["score"] >= ACCUM_AUTO_THRESHOLD
+        and sent_map.get(row["ticker"]) != today
+    ]
+    if not qualifying:
+        return 0
+    esc = lambda value: html.escape(str(value or ""))
+    lines = [
+        "🕵️ <b>매집 포착 알림 · 급등 전 신호</b>",
+        "",
+        f"매집 점수 {ACCUM_AUTO_THRESHOLD:g}점 이상인 종목을 찾았어요. "
+        "같은 종목은 하루 1번만 알려드려요.",
+        "",
+    ]
+    lines.extend(_format_accumulation_rows(qualifying, esc))
+    lines.extend([
+        "",
+        "급등 전 포착은 확률이 아니라 가능성이에요. "
+        "자세히 보려면 <b>0827 티커</b>라고 보내주세요.",
+    ])
+    message = "\n".join(lines)
+    if len(message) > 4096:
+        message = message[:4090].rstrip() + "…"
+    if dry_run:
+        log("DRY-RUN 매집 알림 예정",
+            ", ".join(row["ticker"] for row in qualifying))
+        print(message)
+        return len(qualifying)
+    send = send_func or send_telegram
+    try:
+        send(message, _toss_buttons(qualifying[0]["ticker"]))
+    except Exception as e:
+        log("매집 알림 전송 실패", repr(e))
+        return 0
+    for row in qualifying:
+        sent_map[row["ticker"]] = today
+    log("매집 알림 발송",
+        ", ".join(f"{row['ticker']} {row['result']['score']:.1f}점"
+                  for row in qualifying))
+    return len(qualifying)
+
+
 def handle_command(command, alerts, ctx):
     """명령 하나를 처리해 (답장, 버튼)을 돌려준다. 가격알림은 alerts에 저장한다."""
     esc = lambda s: html.escape(str(s or ""))
@@ -3923,6 +4465,8 @@ def handle_command(command, alerts, ctx):
         return COMMAND_HELP, None
     if name == "급등":
         return build_surge_list_message(ctx)
+    if name == "매집":
+        return build_accumulation_list_message(ctx)
     if name == "알림목록":
         price_alerts = alerts.get("price_alerts") or []
         if not price_alerts:
@@ -4065,7 +4609,7 @@ def check_price_alerts(alerts, dry_run=False, send_func=None):
 
 
 def process_telegram_commands(alerts, by_ticker, by_cik, dry_run=False,
-                              updates=None, send_func=None):
+                              updates=None, send_func=None, watchlist=None):
     """새 텔레그램 메시지를 읽어 명령에 답장한다. 처리 건수를 돌려준다.
 
     - TELEGRAM_CHAT_ID와 같은 채팅 메시지만 처리한다.
@@ -4088,7 +4632,7 @@ def process_telegram_commands(alerts, by_ticker, by_cik, dry_run=False,
         log("텔레그램 명령", "과거 메시지는 건너뛰고 기준 offset만 저장")
         return 0
     send = send_func or send_telegram
-    ctx = _command_context(by_ticker, by_cik)
+    ctx = _command_context(by_ticker, by_cik, watchlist)
     handled = 0
     for update in updates:
         update_id = int(update.get("update_id", 0))
@@ -4160,7 +4704,7 @@ def run_once(dry_run=False):
 
     # ---- 텔레그램 명령 답변 + 가격 도달 알림 (실패해도 수집은 계속) ----
     try:
-        handled = process_telegram_commands(alerts, by_ticker, by_cik, dry_run=dry_run)
+        handled = process_telegram_commands(alerts, by_ticker, by_cik, dry_run=dry_run, watchlist=watchlist)
         if handled:
             log("텔레그램 명령", f"{handled}건 답장")
     except Exception as e:
@@ -4171,6 +4715,14 @@ def run_once(dry_run=False):
             log("가격알림", f"{fired}건 도달")
     except Exception as e:
         log("가격알림 확인 실패", repr(e))
+    try:
+        accum_ctx = _command_context(by_ticker, by_cik, watchlist)
+        accum_fired = check_accumulation_alerts(
+            alerts, accum_ctx, watchlist=watchlist, dry_run=dry_run)
+        if accum_fired:
+            log("매집 알림", f"{accum_fired}건 발송")
+    except Exception as e:
+        log("매집 자동 스캔 실패", repr(e))
     if not dry_run:
         persist()
 
@@ -4185,7 +4737,7 @@ def run_once(dry_run=False):
         _last_cmd_poll[0] = now
         try:
             handled = process_telegram_commands(
-                alerts, by_ticker, by_cik, dry_run=dry_run)
+                alerts, by_ticker, by_cik, dry_run=dry_run, watchlist=watchlist)
             if handled:
                 log("텔레그램 명령", f"{handled}건 답장 (수집 중)")
                 if not dry_run:
@@ -4880,6 +5432,10 @@ def self_test():
     assert parse_command("급등") == {"name": "급등"}
     assert parse_command("/급등") == {"name": "급등"}
     assert "0827 급등" in COMMAND_HELP
+    assert parse_command("0827 매집") == {"name": "매집"}
+    assert parse_command("매집") == {"name": "매집"}
+    assert parse_command("/매집") == {"name": "매집"}
+    assert "0827 매집" in COMMAND_HELP
     assert parse_command("안녕") is None
     assert parse_command("설명") is None
     assert parse_command("계산 ABCD abc 100") is None
@@ -5033,6 +5589,104 @@ def self_test():
     error_reply, error_buttons = build_surge_list_message(
         surge_ctx, fetch_func=failing_fetch)
     assert "가져오지 못했어요" in error_reply and error_buttons is None
+
+
+    # 0827 매집: 조용한 매집은 고득점, 이미 급등/Distribution은 감점
+    accum_bars = []
+    for i in range(25):
+        base = 0.95 + i * 0.004
+        accum_bars.append({
+            "o": base, "h": base + 0.05, "l": base - 0.01,
+            "c": base + 0.04,
+            "v": 500000 if i < 15 else 200000,
+            "vw": base + 0.02,
+        })
+    quiet_market = {
+        "price": 1.08, "volume": 700000, "prev_volume": 200000,
+        "prev_ratio": 3.5, "avg_volume": 280000, "ratio": 2.5,
+        "change_pct": 2.0, "day_open": 1.05, "prev_close": 1.06,
+        "day_high": 1.10, "day_low": 1.03, "day_close": 1.08, "vwap": 1.06,
+        "bars": accum_bars,
+        "short": {"short_percent": 15.0, "days_to_cover": 4.0,
+                  "float_shares": 4000000, "shares_outstanding": 12000000},
+    }
+    quiet_ind = compute_trader_indicators(
+        quiet_market, float_shares=4000000, shares_outstanding=12000000)
+    quiet_result = accumulation_score(quiet_market, quiet_ind, matches, [])
+    assert quiet_result["score"] >= 70, quiet_result
+    assert quiet_result["components"] and _accumulation_reasons(quiet_result)
+    surged_market = dict(quiet_market, price=1.45, change_pct=35.0,
+                         ratio=12.0, volume=3400000)
+    surged_ind = compute_trader_indicators(
+        surged_market, float_shares=4000000, shares_outstanding=12000000)
+    surged_result = accumulation_score(surged_market, surged_ind, matches, [])
+    assert surged_result["score"] <= quiet_result["score"] - 20, surged_result
+    assert any("이미 급등" in kind for kind, _, _ in surged_result["penalties"])
+    dist_result = accumulation_score(market4, ind4, matches, [])
+    assert any("Distribution" in kind for kind, _, _ in dist_result["penalties"])
+    assert dist_result["score"] < quiet_result["score"]
+    overhang_result = accumulation_score(
+        quiet_market, quiet_ind, matches, [("워런트 행사가", 1.15)])
+    assert overhang_result["score"] < quiet_result["score"]
+    assert any("희석 오버행" in kind
+               for kind, _, _ in overhang_result["penalties"])
+
+    accum_ctx = _command_context(
+        surge_by_ticker, by_cik,
+        watchlist={"ABCD": {"catalysts": ["FDA 승인·허가"]}})
+    accum_markets = {
+        "ABCD": quiet_market,
+        "QRST": dict(quiet_market, price=2.80, change_pct=42.0),
+        "EFGH": dict(quiet_market, price=6.00),
+    }
+    accum_candidates = _accumulation_candidates(
+        accum_ctx, accum_ctx["watchlist"],
+        fetch_func=lambda: [
+            {"symbol": "QRST", "volume": 9000000, "source": "거래량 상위"},
+            {"symbol": "EFGH", "volume": 8000000, "source": "거래량 상위"},
+            {"symbol": "ABCD", "volume": 700000, "source": "거래량 상위"},
+        ])
+    assert accum_candidates[0]["symbol"] == "ABCD"
+    assert accum_candidates[0]["source"] == "관심종목"
+    accum_reply, accum_buttons = build_accumulation_list_message(
+        accum_ctx, candidates=accum_candidates,
+        market_func=lambda ticker: accum_markets[ticker])
+    assert "<b>1. ABCD</b>" in accum_reply and "매집 점수" in accum_reply
+    assert "QRST" not in accum_reply and "EFGH" not in accum_reply
+    assert "확률이 아니라 가능성" in accum_reply
+    assert "tossinvest.com/stocks/ABCD/order" in accum_reply
+    assert accum_buttons and "ABCD" in accum_buttons[0]["url"]
+    assert len(accum_reply) <= 4096
+    accum_error_reply, _ = build_accumulation_list_message(
+        accum_ctx, fetch_func=failing_fetch)
+    assert "가져오지 못했어요" in accum_error_reply
+
+    # 자동 매집 알림: 기준 이상이면 하루 1번만, 스캔 간격 제한
+    accum_scored = score_accumulation_candidates(
+        accum_ctx, accum_candidates,
+        market_func=lambda ticker: accum_markets[ticker])
+    assert accum_scored and accum_scored[0]["result"]["score"] >= 70
+    accum_sent = []
+    accum_alerts = {}
+    accum_now = datetime(2026, 12, 19, 15, 0, tzinfo=timezone.utc)
+    assert check_accumulation_alerts(
+        accum_alerts, accum_ctx, now=accum_now, scored=accum_scored,
+        send_func=lambda m, b=None: accum_sent.append(m)) == 1
+    assert "매집 포착 알림" in accum_sent[-1]
+    assert check_accumulation_alerts(
+        accum_alerts, accum_ctx, now=accum_now, scored=accum_scored,
+        send_func=lambda m, b=None: accum_sent.append(m)) == 0
+    assert len(accum_sent) == 1
+    # 다음 날에는 다시 알릴 수 있다.
+    assert check_accumulation_alerts(
+        accum_alerts, accum_ctx,
+        now=accum_now + timedelta(days=1), scored=accum_scored,
+        send_func=lambda m, b=None: accum_sent.append(m)) == 1
+    # 마지막 스캔이 간격 안이면 후보 수집을 하지 않는다.
+    interval_alerts = {"accumulation_last_scan": accum_now.isoformat()}
+    assert check_accumulation_alerts(
+        interval_alerts, accum_ctx, now=accum_now,
+        fetch_func=failing_fetch) == 0
 
     # 가격 도달 판정 + 발송 후 삭제
     assert price_alert_reached({"direction": "above", "target": 1.50}, 1.50)
