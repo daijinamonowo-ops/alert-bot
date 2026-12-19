@@ -1,5 +1,5 @@
 {
-  "counter": 144,
+  "counter": 145,
   "halts": {
     "ARAY|LUDP|2026-12-18T05:00:00+00:00": {
       "halt_sent": "skipped-filter",
@@ -154,6 +154,7 @@
   "scheduled_summary_date": "2026-12-19",
   "sent": {
     "form4|urn:tag:sec.gov,2008:accession-number=0001104659-26-139213|FSCO": "2026-12-18T22:39:54.777785+00:00",
+    "form4|urn:tag:sec.gov,2008:accession-number=0001193125-26-503587|API": "2026-12-19T02:06:07.009435+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001510281-26-000558|TCPC": "2026-12-19T00:58:08.062699+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001865200-26-000116|ANGX": "2026-12-18T23:12:24.601997+00:00",
     "halt|AZI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:25.527421+00:00",
