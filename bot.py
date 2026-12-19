@@ -318,7 +318,7 @@ def parse_datetime(value):
 # ============================================================
 # Telegram: GET 없이 POST 한 번만 보낸다.
 # ============================================================
-def send_telegram(message, buttons=None):
+def send_telegram(message, buttons=None, reply_to_message_id=None):
     if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
         raise RuntimeError("TELEGRAM_TOKEN 또는 TELEGRAM_CHAT_ID 환경변수가 없습니다.")
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
@@ -330,6 +330,8 @@ def send_telegram(message, buttons=None):
     }
     if buttons:
         body["reply_markup"] = {"inline_keyboard": [buttons]}
+    if reply_to_message_id:
+        body["reply_to_message_id"] = reply_to_message_id
     payload = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
         url,
@@ -2417,6 +2419,832 @@ def format_13d_alert(number, ticker, company, percent, item, market, exchange):
 # ============================================================
 # 메인
 # ============================================================
+# ============================================================
+# 텔레그램 명령 답변 (설명/계산/진짜/진입/수량/가격알림)
+# GitHub Actions 실행 때마다 getUpdates로 새 메시지를 확인한다.
+# offset을 alerts.json에 저장해 같은 메시지에 두 번 답하지 않는다.
+# ============================================================
+def telegram_api(method, payload=None):
+    if not TELEGRAM_TOKEN:
+        raise RuntimeError("TELEGRAM_TOKEN 환경변수가 없습니다.")
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/{method}"
+    data = json.dumps(payload or {}).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=data, headers={"Content-Type": "application/json"}, method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            result = json.loads(decode_bytes(
+                resp.read(),
+                resp.headers.get("Content-Encoding", ""),
+                resp.headers.get("Content-Type", ""),
+            ))
+    except urllib.error.HTTPError as e:
+        body = decode_bytes(e.read(), e.headers.get("Content-Encoding", "") if e.headers else "")
+        raise RuntimeError(f"Telegram HTTP {e.code}: {body[:500]}") from e
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram API error: {result}")
+    return result.get("result")
+
+
+def _parse_number(token):
+    token = str(token or "").strip().replace(",", "").replace("$", "").replace("%", "")
+    if not token:
+        return None
+    try:
+        return float(token)
+    except ValueError:
+        return None
+
+
+def _valid_ticker(token):
+    ticker = str(token or "").strip().upper().lstrip("$")
+    return ticker if re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,9}", ticker) else ""
+
+
+COMMAND_HELP = (
+    "🤖 <b>사용할 수 있는 명령</b>\n\n"
+    "• <b>설명 ABCD</b> — 회사·현재가·최근 뉴스/공시·위험 정리\n"
+    "• <b>계산 ABCD 1.20 1000</b> — 평단가 1.20, 1000주 기준 손익·상승률\n"
+    "• <b>계산 ABCD 1.20 1000 0.90 500</b> — 0.90에 500주 추가 매수 후 새 평단\n"
+    "• <b>진짜 ABCD</b> — 거래량으로 가짜 상승 가능성 판단\n"
+    "• <b>진입 ABCD</b> — 지지·저항, ATR 손절/목표, 희석 오버행, 진입 체크리스트\n"
+    "• <b>수량 1000000 2 1.20 1.05</b> — 계좌금액·리스크%·진입가·손절가로 적정 수량\n"
+    "• <b>알림 ABCD 1.50</b> — 1.50달러 도달 시 알림\n"
+    "• <b>알림목록</b> / <b>알림삭제 ABCD</b>\n"
+    "• <b>도움말</b>\n\n"
+    "답장은 봇 실행 주기(최대 몇 분)에 맞춰 와요."
+)
+
+
+def parse_command(text):
+    """텔레그램 메시지를 명령 dict로 바꾼다. 모르는 명령이면 None."""
+    raw = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not raw:
+        return None
+    parts = raw.split(" ")
+    head = parts[0].lstrip("/").lower()
+    args = parts[1:]
+    if head in ("도움말", "help", "start", "명령어"):
+        return {"name": "도움말"}
+    if head in ("알림목록", "알림리스트"):
+        return {"name": "알림목록"}
+    if head in ("설명", "진짜", "진입") and args:
+        ticker = _valid_ticker(args[0])
+        return {"name": head, "ticker": ticker} if ticker else None
+    if head == "계산" and len(args) in (3, 5):
+        ticker = _valid_ticker(args[0])
+        numbers = [_parse_number(a) for a in args[1:]]
+        if ticker and all(n is not None and n > 0 for n in numbers):
+            return {"name": "계산", "ticker": ticker, "numbers": numbers}
+        return None
+    if head == "수량" and len(args) == 4:
+        numbers = [_parse_number(a) for a in args]
+        if all(n is not None and n > 0 for n in numbers):
+            return {"name": "수량", "numbers": numbers}
+        return None
+    if head == "알림" and len(args) == 2:
+        ticker = _valid_ticker(args[0])
+        target = _parse_number(args[1])
+        if ticker and target and target > 0:
+            return {"name": "알림", "ticker": ticker, "target": target}
+        return None
+    if head == "알림삭제" and args:
+        ticker = _valid_ticker(args[0])
+        return {"name": "알림삭제", "ticker": ticker} if ticker else None
+    return None
+
+
+def calc_position(avg_price, quantity, current_price):
+    cost = avg_price * quantity
+    value = current_price * quantity
+    return {
+        "cost": cost, "value": value, "profit": value - cost,
+        "pct": (current_price / avg_price - 1) * 100 if avg_price else 0.0,
+    }
+
+
+def calc_additional(avg_price, quantity, add_price, add_quantity):
+    total_qty = quantity + add_quantity
+    new_avg = (avg_price * quantity + add_price * add_quantity) / total_qty
+    return {"new_avg": new_avg, "total_qty": total_qty,
+            "total_cost": new_avg * total_qty}
+
+
+def calc_position_size(account, risk_pct, entry_price, stop_price):
+    risk_amount = account * risk_pct / 100.0
+    per_share_risk = abs(entry_price - stop_price)
+    if per_share_risk <= 0 or entry_price <= 0:
+        return None
+    shares = int(risk_amount // per_share_risk)
+    return {
+        "shares": shares, "risk_amount": risk_amount,
+        "max_loss": shares * per_share_risk,
+        "position_value": shares * entry_price,
+        "per_share_risk": per_share_risk,
+    }
+
+
+def compute_atr(bars, period=14):
+    """일봉 True Range 평균(ATR). 봉이 부족하면 있는 만큼만 쓴다."""
+    clean = []
+    for b in bars or []:
+        try:
+            clean.append((float(b["h"]), float(b["l"]), float(b["c"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if len(clean) < 2:
+        return None
+    ranges = []
+    for i in range(1, len(clean)):
+        high, low, _ = clean[i]
+        prev_close = clean[i - 1][2]
+        ranges.append(max(high - low, abs(high - prev_close), abs(low - prev_close)))
+    window = ranges[-period:]
+    return sum(window) / len(window) if window else None
+
+
+def support_resistance(market):
+    bars = []
+    for b in market.get("bars") or []:
+        try:
+            bars.append({"h": float(b["h"]), "l": float(b["l"]), "c": float(b["c"])})
+        except (KeyError, TypeError, ValueError):
+            continue
+    result = {}
+    if bars:
+        result["support_5d"] = min(b["l"] for b in bars[-5:])
+        result["resistance_5d"] = max(b["h"] for b in bars[-5:])
+        result["support_20d"] = min(b["l"] for b in bars[-20:])
+        result["resistance_20d"] = max(b["h"] for b in bars[-20:])
+    if market.get("vwap"):
+        result["vwap"] = float(market["vwap"])
+    if market.get("prev_close"):
+        result["prev_close"] = float(market["prev_close"])
+    if market.get("day_low"):
+        result["day_low"] = float(market["day_low"])
+    if market.get("day_high"):
+        result["day_high"] = float(market["day_high"])
+    return result
+
+
+def fake_rise_assessment(market, indicators=None):
+    """가짜 상승(분산·설거지) 가능성 점수 0~100과 근거를 돌려준다."""
+    ind = indicators if indicators is not None else compute_trader_indicators(
+        market,
+        float_shares=(market.get("short") or {}).get("float_shares"),
+        shares_outstanding=(market.get("short") or {}).get("shares_outstanding"),
+    )
+    score = 0
+    reasons = []
+    change = market.get("change_pct")
+    rvol = ind.get("rvol20")
+    if ind.get("distribution"):
+        score += 35
+        reasons.append("Distribution 신호: 거래량 폭증인데 하락/저가 마감이라 분산(매도 물량) 의심")
+    if rvol is not None and rvol >= 3 and change is not None and change <= 0:
+        score += 20
+        reasons.append(f"RVOL {rvol:.1f}x인데 주가는 {change:+.1f}%로 못 오름")
+    if ind.get("close_location") is not None and ind["close_location"] <= 0.2:
+        score += 15
+        reasons.append("종가가 당일 저가 근처라 고가에서 밀린 모양")
+    if ind.get("vwap_pct") is not None and ind["vwap_pct"] <= -3:
+        score += 15
+        reasons.append(f"VWAP 아래 {ind['vwap_pct']:+.1f}%로 매도 우위")
+    if ind.get("cmf") is not None and ind["cmf"] < 0:
+        score += 10
+        reasons.append(f"CMF {ind['cmf']:+.2f}로 자금 유출")
+    if ind.get("obv_up") is False:
+        score += 10
+        reasons.append("OBV가 오르지 않아 거래량이 가격을 못 받쳐줌")
+    if ind.get("up_down_ratio") is not None and ind["up_down_ratio"] < 1:
+        score += 10
+        reasons.append(f"Up/Down Volume {ind['up_down_ratio']:.1f}x로 하락일 거래량이 더 큼")
+    if (ind.get("gap_pct") is not None and ind["gap_pct"] >= 10
+            and ind.get("close_location") is not None and ind["close_location"] < 0.5):
+        score += 10
+        reasons.append(f"Gap {ind['gap_pct']:+.1f}%로 띄운 뒤 절반 이상 되밀림")
+    rotation = ind.get("float_rotation")
+    if rotation is not None and rotation >= 2 and change is not None and change < 5:
+        score += 10
+        reasons.append(f"Float Rotation {rotation:.1f}x로 손바뀜은 큰데 상승은 약함")
+    # 건강한 신호는 점수를 깎는다.
+    if ind.get("vwap_pct") is not None and ind["vwap_pct"] >= 3:
+        score -= 10
+        reasons.append(f"VWAP 위 {ind['vwap_pct']:+.1f}%로 매수 우위라 가짜 가능성 낮춤")
+    if ind.get("cmf") is not None and ind["cmf"] >= 0.1:
+        score -= 10
+        reasons.append(f"CMF {ind['cmf']:+.2f}로 자금 유입이라 가짜 가능성 낮춤")
+    if ind.get("close_location") is not None and ind["close_location"] >= 0.8 \
+            and change is not None and change > 0:
+        score -= 10
+        reasons.append("종가가 고가 근처라 매수세가 마감까지 유지됨")
+    score = max(0, min(100, score))
+    if score >= 60:
+        label = "매우 높음"
+    elif score >= 40:
+        label = "높음"
+    elif score >= 20:
+        label = "보통"
+    else:
+        label = "낮음"
+    return score, label, reasons
+
+
+def entry_checklist(market, indicators=None, risk_lines=None, matches=None):
+    """진입 체크리스트 점수와 등급(진입 가능/주의/회피)을 돌려준다."""
+    ind = indicators if indicators is not None else compute_trader_indicators(
+        market,
+        float_shares=(market.get("short") or {}).get("float_shares"),
+        shares_outstanding=(market.get("short") or {}).get("shares_outstanding"),
+    )
+    score = 0
+    checks = []
+    strong = strong_matches(matches or [])
+    if strong:
+        score += 2
+        checks.append(("✅", f"강한 촉매 확인: {strong[0]['label']}"))
+    else:
+        checks.append(("➖", "최근 피드에서 강한 촉매 미확인"))
+    rvol = ind.get("rvol20")
+    if rvol is not None and rvol >= 3:
+        score += 2
+        checks.append(("✅", f"RVOL {rvol:.1f}x 거래량 동반"))
+    elif rvol is not None and rvol >= 1.5:
+        score += 1
+        checks.append(("✅", f"RVOL {rvol:.1f}x 거래량 증가"))
+    else:
+        checks.append(("❌", "거래량이 아직 안 붙음"))
+    if ind.get("vwap_pct") is not None and ind["vwap_pct"] >= 0:
+        score += 1
+        checks.append(("✅", f"VWAP 위 {ind['vwap_pct']:+.1f}% 매수 우위"))
+    elif ind.get("vwap_pct") is not None:
+        score -= 1
+        checks.append(("❌", f"VWAP 아래 {ind['vwap_pct']:+.1f}% 매도 우위"))
+    if ind.get("cmf") is not None and ind["cmf"] >= 0.1:
+        score += 1
+        checks.append(("✅", f"CMF {ind['cmf']:+.2f} 자금 유입"))
+    elif ind.get("cmf") is not None and ind["cmf"] < 0:
+        score -= 1
+        checks.append(("❌", f"CMF {ind['cmf']:+.2f} 자금 유출"))
+    if ind.get("obv_up"):
+        score += 1
+        checks.append(("✅", "OBV 상승 추세"))
+    if ind.get("breakout_20d"):
+        score += 1
+        checks.append(("✅", "20일 고가 돌파"))
+    if ind.get("higher_lows"):
+        score += 1
+        checks.append(("✅", "Higher Lows 저점 상승"))
+    short = market.get("short") or {}
+    if short.get("short_percent") is not None and short["short_percent"] >= 10:
+        score += 1
+        checks.append(("✅", f"공매도 {short['short_percent']:.1f}% 숏커버 재료"))
+    if ind.get("distribution"):
+        score -= 3
+        checks.append(("⚠️", "Distribution 경고: 분산 의심"))
+    if ind.get("gap_pct") is not None and ind["gap_pct"] >= 20:
+        score -= 1
+        checks.append(("⚠️", f"Gap {ind['gap_pct']:+.1f}% 과열 구간이라 추격 주의"))
+    dilution = [line for line in (risk_lines or [])
+                if any(k in line for k in ("워런트", "전환", "증자", "ATM", "잠재 희석"))]
+    if dilution:
+        score -= 2
+        checks.append(("⚠️", "희석 오버행 있음(아래 가격대 확인)"))
+    if score >= 6:
+        grade = "진입 가능"
+    elif score >= 3:
+        grade = "주의"
+    else:
+        grade = "회피"
+    return score, grade, checks
+
+
+def overhang_lines(text, current_price=None):
+    """워런트 행사가·전환가·공모가를 현재가와 비교한 오버행 줄."""
+    lines = []
+    warrants = _parse_warrants(text)
+    if warrants and warrants.get("prices") and not warrants.get("resolved"):
+        for price in warrants["prices"][:3]:
+            where = _distance_text(price, current_price)
+            note = ("이 가격 위로 오르면 행사 후 매도 물량이 나올 수 있어요"
+                    if current_price and price > float(current_price)
+                    else "이미 현재가 아래라 행사 후 매도 물량이 나올 수 있어요")
+            lines.append(f"워런트 행사가 {_fmt_price(price)}"
+                         + (f"({where})" if where else "") + f" — {note}")
+    convertibles = _parse_convertibles(text)
+    if convertibles and convertibles.get("price") and not convertibles.get("resolved"):
+        price = convertibles["price"]
+        where = _distance_text(price, current_price)
+        note = ("이 가격 위로 오르면 전환 후 매도 물량이 나올 수 있어요"
+                if current_price and price > float(current_price)
+                else "이미 현재가 아래라 전환 후 매도 물량이 나올 수 있어요")
+        lines.append(f"{convertibles.get('kind', '전환사채')} 전환가 {_fmt_price(price)}"
+                     + (f"({where})" if where else "") + f" — {note}")
+    offering = _parse_offering(text)
+    if offering and offering.get("price"):
+        price = offering["price"]
+        where = _distance_text(price, current_price)
+        note = ("공모 참여자가 본전 구간이라 매도 물량이 나올 수 있어요"
+                if current_price and price <= float(current_price)
+                else "공모가가 현재가보다 높아 공모 물량의 본전 매도 압력은 낮아요")
+        lines.append(f"공모·발행가 {_fmt_price(price)}"
+                     + (f"({where})" if where else "") + f" — {note}")
+    return lines
+
+
+def _item_matches_ticker(item, ticker, info):
+    cik = str(info.get("cik") or "").strip().lstrip("0")
+    if item.get("cik") and cik and str(item["cik"]).lstrip("0") == cik:
+        return True
+    text = f"{item.get('title', '')}\n{item.get('description', '')}"
+    upper = text.upper()
+    if re.search(r"\((?:NASDAQ|NYSE(?:\s+AMERICAN)?|AMEX)\s*:\s*"
+                 + re.escape(ticker) + r"\)", upper):
+        return True
+    if re.search(r"\$" + re.escape(ticker) + r"\b", upper):
+        return True
+    name = normalize_company(info.get("name", ""))
+    if len(name) >= 6 and name in normalize_company(upper[:2000]):
+        return True
+    return False
+
+
+def find_recent_items(ticker, by_ticker, by_cik, limit=3):
+    """최근 SEC 공시·보도자료 피드에서 해당 티커 항목을 찾는다."""
+    info = by_ticker.get(ticker, {})
+    found = []
+    for feed_url, source, feed_limit in SEC_CATALYST_FEEDS + PRESS_RELEASE_FEEDS:
+        try:
+            items = fetch_feed_items(feed_url, source, limit=feed_limit)
+        except Exception as e:
+            log("수집 실패", "명령용 피드", source, repr(e))
+            continue
+        for item in items:
+            if _item_matches_ticker(item, ticker, info):
+                found.append(item)
+                if len(found) >= limit:
+                    return found
+    return found
+
+
+def _command_context(by_ticker, by_cik):
+    return {"by_ticker": by_ticker, "by_cik": by_cik,
+            "market": {}, "items": {}, "text": {}}
+
+
+def _ctx_market(ctx, ticker):
+    if ticker not in ctx["market"]:
+        market = get_alpaca_info(ticker)
+        market["short"] = get_short_interest(ticker)
+        ctx["market"][ticker] = market
+    return ctx["market"][ticker]
+
+
+def _ctx_items_text(ctx, ticker):
+    if ticker not in ctx["items"]:
+        items = find_recent_items(ticker, ctx["by_ticker"], ctx["by_cik"])
+        texts = []
+        for item in items:
+            try:
+                texts.append(enrich_item(item, ctx["by_ticker"], ctx["by_cik"]))
+            except Exception as e:
+                log("수집 실패", "명령용 본문", ticker, repr(e))
+                texts.append(f"{item.get('title', '')}\n{item.get('description', '')}")
+        ctx["items"][ticker] = items
+        ctx["text"][ticker] = "\n\n".join(texts)
+    return ctx["items"][ticker], ctx["text"][ticker]
+
+
+def _ticker_header(ticker, ctx, market, title):
+    esc = lambda s: html.escape(str(s or ""))
+    info = ctx["by_ticker"].get(ticker, {})
+    price = market.get("price")
+    price_text = _fmt_price(price) if price is not None else "가격 확인 불가"
+    change = market.get("change_pct")
+    change_text = f" · 전일 대비 {change:+.1f}%" if change is not None else ""
+    return [
+        f"{title} <b>{esc(ticker)}</b>",
+        f"{esc(info.get('exchange') or '거래소 확인 불가')} · <b>{esc(price_text)}</b>{esc(change_text)}",
+        f"🏢 {esc(info.get('name') or '회사명 확인 불가')}",
+    ]
+
+
+def _toss_buttons(ticker, link=""):
+    buttons = [{"text": "📱 토스에서 종목 보기", "url": toss_stock_url(ticker)}]
+    if link:
+        buttons.append({"text": "📰 원문 보기", "url": link})
+    return buttons
+
+
+def build_explain_message(ticker, ctx):
+    esc = lambda s: html.escape(str(s or ""))
+    market = _ctx_market(ctx, ticker)
+    items, full_text = _ctx_items_text(ctx, ticker)
+    lines = _ticker_header(ticker, ctx, market, "🔎 종목 설명")
+    lines += ["", "📊 <b>현재 상태</b>"]
+    if market.get("volume") is not None:
+        lines.append(f"• 오늘 거래량 {_fmt_num(market['volume'])}")
+    if market.get("prev_volume") is not None:
+        prev = f"• 어제 거래량 {_fmt_num(market['prev_volume'])}"
+        if market.get("prev_ratio") is not None:
+            prev += f" · 오늘은 어제 대비 {market['prev_ratio']:.2f}배"
+        lines.append(prev)
+    if market.get("ratio") is not None:
+        lines.append(f"• RVOL {market['ratio']:.2f}x (20일 평균 대비, IEX 기준)")
+    short = market.get("short") or {}
+    outstanding = _shares_outstanding(full_text) if full_text else None
+    if not outstanding:
+        outstanding = short.get("shares_outstanding")
+    if outstanding:
+        lines.append(f"• 발행주식수 약 {_fmt_shares(outstanding)}")
+        if market.get("price"):
+            lines.append(f"• 시가총액 약 {_fmt_money(float(market['price']) * float(outstanding))}")
+    if short.get("float_shares"):
+        lines.append(f"• 유통주식수 약 {_fmt_shares(short['float_shares'])}")
+    if short.get("short_percent") is not None or short.get("days_to_cover") is not None:
+        parts = []
+        if short.get("short_percent") is not None:
+            parts.append(f"공매도 비율 {short['short_percent']:.1f}%")
+        if short.get("days_to_cover") is not None:
+            parts.append(f"상환 소요일수 {short['days_to_cover']:.1f}일")
+        if short.get("settlement_date"):
+            parts.append(f"{short['settlement_date']} 기준")
+        lines.append("• " + " · ".join(parts) + " (FINRA 자료)")
+    lines += ["", "📰 <b>최근 뉴스·공시 정리</b>"]
+    if not items:
+        lines.append("• 최근 피드에서 이 종목의 뉴스·공시를 찾지 못했어요.")
+    for item in items:
+        source_text = {
+            "SEC 공시 (8-K)": "SEC 8-K 공시",
+            "SEC 공시 (6-K)": "SEC 6-K 공시",
+        }.get(item.get("source", ""), (item.get("source", "") + " 보도자료"))
+        when = ""
+        published_dt = item.get("published_dt")
+        if published_dt:
+            when = published_dt.astimezone(ZoneInfo("Asia/Seoul")).strftime("%m/%d %H:%M")
+        matches = detect_catalysts(catalyst_text(item, f"{item.get('title', '')}\n{item.get('description', '')}\n{item.get('body', '')}"))
+        labels = [m["label"] for m in matches[:3]]
+        lines.append(f"• {esc(source_text)}" + (f" · {when} 한국시간" if when else ""))
+        if labels:
+            lines.append("  감지: " + esc(" · ".join(labels)))
+            for match in strong_matches(matches)[:2]:
+                explanation = CATALYST_EXPLANATIONS.get(match["label"])
+                if explanation:
+                    lines.append(f"  이유: {esc(explanation)}")
+        else:
+            lines.append("  감지된 촉매 없음")
+        for key_number in extract_key_numbers(item.get("body", ""))[:2]:
+            lines.append(f"  핵심 숫자: {esc(key_number)}")
+    risk_lines = build_risk_lines(full_text, market.get("price")) if full_text else []
+    lines += ["", "⚠️ <b>위험 요소</b>"]
+    if risk_lines:
+        lines.extend(f"• {esc(line)}" for line in risk_lines)
+    else:
+        lines.append("• 최근 본문에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
+    link = items[0].get("link", "") if items else ""
+    return "\n".join(lines)[:4096], _toss_buttons(ticker, link)
+
+
+def build_fake_message(ticker, ctx):
+    esc = lambda s: html.escape(str(s or ""))
+    market = _ctx_market(ctx, ticker)
+    short = market.get("short") or {}
+    ind = compute_trader_indicators(
+        market, float_shares=short.get("float_shares"),
+        shares_outstanding=short.get("shares_outstanding"))
+    score, label, reasons = fake_rise_assessment(market, ind)
+    acc_score, acc_reasons, acc_warnings = accumulation_signals(market, [], ind)
+    lines = _ticker_header(ticker, ctx, market, "🕵️ 가짜 상승 판단")
+    lines += ["", f"가짜 상승 가능성: <b>{score}점 / 100 · {esc(label)}</b>"]
+    if reasons:
+        lines += ["", "근거:"]
+        lines.extend(f"• {esc(reason)}" for reason in reasons)
+    else:
+        lines.append("• 뚜렷한 분산 신호는 확인되지 않았어요.")
+    lines += ["", "📊 <b>거래량 지표</b>"]
+    if market.get("volume") is not None:
+        lines.append(f"• 오늘 거래량 {_fmt_num(market['volume'])}")
+    if ind.get("rvol20") is not None:
+        lines.append(f"• RVOL {ind['rvol20']:.2f}x (20일 평균 대비)")
+    if ind.get("float_rotation") is not None:
+        lines.append(f"• Float Rotation {ind['float_rotation']:.2f}x ({ind.get('float_basis', '유통주식')} 기준)")
+    if ind.get("vwap_pct") is not None:
+        lines.append(f"• VWAP {ind['vwap_pct']:+.1f}% (평균 체결가 {_fmt_price(ind['vwap'])})")
+    flow = []
+    if ind.get("cmf") is not None:
+        flow.append(f"CMF {ind['cmf']:+.2f}")
+    if ind.get("obv_up") is not None:
+        flow.append("OBV 상승" if ind["obv_up"] else "OBV 하락/정체")
+    if ind.get("up_down_ratio") is not None:
+        flow.append(f"Up/Down Volume {ind['up_down_ratio']:.1f}x")
+    if flow:
+        lines.append("• " + " · ".join(flow))
+    if acc_reasons:
+        lines.append(f"• 매집 가능성 신호 {acc_score}점: " + esc(" · ".join(acc_reasons)))
+    for warning in acc_warnings:
+        lines.append(f"• ⚠️ {esc(warning)}")
+    lines += ["", "점수는 단정이 아니에요. 촉매 원문과 함께 보세요."]
+    return "\n".join(lines)[:4096], _toss_buttons(ticker)
+
+
+def build_entry_message(ticker, ctx):
+    esc = lambda s: html.escape(str(s or ""))
+    market = _ctx_market(ctx, ticker)
+    items, full_text = _ctx_items_text(ctx, ticker)
+    short = market.get("short") or {}
+    ind = compute_trader_indicators(
+        market, float_shares=short.get("float_shares"),
+        shares_outstanding=short.get("shares_outstanding"))
+    price = float(market["price"]) if market.get("price") else None
+    matches = []
+    for item in items:
+        matches.extend(detect_catalysts(catalyst_text(
+            item, f"{item.get('title', '')}\n{item.get('description', '')}\n{item.get('body', '')}")))
+    risk_lines = build_risk_lines(full_text, price) if full_text else []
+    score, grade, checks = entry_checklist(market, ind, risk_lines, matches)
+    lines = _ticker_header(ticker, ctx, market, "🎯 진입 판단")
+    lines += ["", f"진입 체크리스트: <b>{score}점 · {esc(grade)}</b>"]
+    lines.extend(f"{mark} {esc(text)}" for mark, text in checks)
+
+    levels = support_resistance(market)
+    lines += ["", "🧱 <b>지지·저항</b>"]
+    level_labels = [
+        ("support_5d", "최근 5일 저점(지지)"), ("resistance_5d", "최근 5일 고점(저항)"),
+        ("support_20d", "최근 20일 저점(지지)"), ("resistance_20d", "최근 20일 고점(저항)"),
+        ("vwap", "VWAP(평균 체결가)"), ("prev_close", "전일 종가"),
+        ("day_low", "오늘 저가"), ("day_high", "오늘 고가"),
+    ]
+    shown = False
+    for key, label in level_labels:
+        if levels.get(key):
+            distance = _distance_text(levels[key], price)
+            lines.append(f"• {label} {_fmt_price(levels[key])}"
+                         + (f"({distance})" if distance else ""))
+            shown = True
+    if not shown:
+        lines.append("• 일봉 자료가 부족해 지지·저항을 계산할 수 없어요.")
+    if ind.get("breakout_20d"):
+        lines.append("• 20일 고가 돌파 상태예요.")
+    if ind.get("vwap_pct") is not None:
+        if ind["vwap_pct"] >= 5:
+            lines.append(f"• VWAP보다 {ind['vwap_pct']:+.1f}% 위라 눌림을 기다리는 편이 나을 수 있어요.")
+        elif ind["vwap_pct"] >= 0:
+            lines.append(f"• VWAP 위 {ind['vwap_pct']:+.1f}%라 눌림 구간에 가까워요.")
+
+    atr = compute_atr(market.get("bars"))
+    lines += ["", "🛡️ <b>ATR 손절·목표</b>"]
+    if atr and price:
+        stop = price - 1.5 * atr
+        target1 = price + 2 * atr
+        target2 = price + 3 * atr
+        risk = price - stop
+        lines.append(f"• ATR(14일) {_fmt_price(atr)} · 현재가의 {atr / price * 100:.1f}%")
+        lines.append(f"• 손절 후보 {_fmt_price(stop)} (현재가 -1.5 ATR, {stop / price * 100 - 100:+.1f}%)")
+        lines.append(f"• 목표1 {_fmt_price(target1)} (+2 ATR, 손익비 {(target1 - price) / risk:.1f}:1)")
+        lines.append(f"• 목표2 {_fmt_price(target2)} (+3 ATR, 손익비 {(target2 - price) / risk:.1f}:1)")
+    else:
+        lines.append("• 일봉 자료가 부족해 ATR을 계산할 수 없어요.")
+
+    lines += ["", "🧨 <b>희석 오버행 가격대</b>"]
+    overhang = overhang_lines(full_text, price) if full_text else []
+    if overhang:
+        lines.extend(f"• {esc(line)}" for line in overhang)
+    else:
+        lines.append("• 최근 본문에서 워런트 행사가·전환가·공모가가 확인되지 않았어요.")
+    if risk_lines:
+        lines += ["", "⚠️ <b>위험 요소</b>"]
+        lines.extend(f"• {esc(line)}" for line in risk_lines[:5])
+
+    lines += ["", "🔥 <b>숏스퀴즈 재료</b>"]
+    if short.get("short_percent") is not None or short.get("days_to_cover") is not None:
+        if short.get("short_percent") is not None:
+            lines.append(f"• 공매도 비율 {short['short_percent']:.1f}%")
+        if short.get("days_to_cover") is not None:
+            lines.append(f"• 상환 소요일수(Days to Cover) {short['days_to_cover']:.1f}일")
+        if short.get("settlement_date"):
+            lines.append(f"• {short['settlement_date']} 기준 FINRA 자료(실시간 아님)")
+        if (short.get("short_percent") or 0) >= 10 and (short.get("days_to_cover") or 0) >= 3:
+            lines.append("• 공매도가 많고 상환에 시간이 걸려 숏커버 재료가 있어요.")
+    else:
+        lines.append("• 공매도 자료를 확인하지 못했어요.")
+    lines += ["", "등급은 참고용이에요. 매매 결정은 원문 확인 후 직접 하세요."]
+    link = items[0].get("link", "") if items else ""
+    return "\n".join(lines)[:4096], _toss_buttons(ticker, link)
+
+
+def price_alert_reached(alert, price):
+    if price is None:
+        return False
+    if alert.get("direction") == "below":
+        return float(price) <= float(alert["target"])
+    return float(price) >= float(alert["target"])
+
+
+def handle_command(command, alerts, ctx):
+    """명령 하나를 처리해 (답장, 버튼)을 돌려준다. 가격알림은 alerts에 저장한다."""
+    esc = lambda s: html.escape(str(s or ""))
+    name = command["name"]
+    if name == "도움말":
+        return COMMAND_HELP, None
+    if name == "알림목록":
+        price_alerts = alerts.get("price_alerts") or []
+        if not price_alerts:
+            return "🔔 등록된 가격 알림이 없어요.\n예: 알림 ABCD 1.50", None
+        lines = ["🔔 <b>가격 알림 목록</b>", ""]
+        for alert in price_alerts:
+            arrow = "이하로 내려가면" if alert.get("direction") == "below" else "이상으로 오르면"
+            lines.append(f"• {esc(alert['ticker'])} {_fmt_price(alert['target'])} {arrow} 알림")
+        return "\n".join(lines), None
+    if name == "알림삭제":
+        ticker = command["ticker"]
+        before = alerts.get("price_alerts") or []
+        alerts["price_alerts"] = [a for a in before if a.get("ticker") != ticker]
+        removed = len(before) - len(alerts["price_alerts"])
+        if removed:
+            return f"🗑️ {esc(ticker)} 가격 알림 {removed}개를 삭제했어요.", None
+        return f"{esc(ticker)} 가격 알림이 등록돼 있지 않아요.", None
+    if name == "수량":
+        account, risk_pct, entry, stop = command["numbers"]
+        result = calc_position_size(account, risk_pct, entry, stop)
+        if not result or result["shares"] <= 0:
+            return ("수량을 계산할 수 없어요. 진입가와 손절가가 다르거나, "
+                    "리스크 금액이 1주 손실보다 커야 해요."), None
+        lines = [
+            "🧮 <b>포지션 수량 계산</b>", "",
+            f"• 계좌금액 {_fmt_money(account)} · 리스크 {risk_pct:g}%",
+            f"• 감수할 최대 손실 {_fmt_money(result['risk_amount'])}",
+            f"• 진입가 {_fmt_price(entry)} · 손절가 {_fmt_price(stop)}"
+            f" · 1주당 손실 {_fmt_price(result['per_share_risk'])}",
+            f"• <b>적정 수량 {result['shares']:,}주</b>",
+            f"• 포지션 금액 약 {_fmt_money(result['position_value'])}",
+            f"• 손절 시 실제 손실 약 {_fmt_money(result['max_loss'])}",
+        ]
+        return "\n".join(lines), None
+
+    ticker = command["ticker"]
+    if ticker not in ctx["by_ticker"]:
+        return (f"{esc(ticker)} 티커를 SEC 상장 목록에서 찾지 못했어요. "
+                "티커를 다시 확인해주세요."), None
+    if name == "설명":
+        return build_explain_message(ticker, ctx)
+    if name == "진짜":
+        return build_fake_message(ticker, ctx)
+    if name == "진입":
+        return build_entry_message(ticker, ctx)
+    if name == "알림":
+        market = _ctx_market(ctx, ticker)
+        price = market.get("price")
+        target = command["target"]
+        direction = "below" if price is not None and target < float(price) else "above"
+        price_alerts = alerts.setdefault("price_alerts", [])
+        price_alerts[:] = [a for a in price_alerts
+                           if not (a.get("ticker") == ticker
+                                   and abs(float(a.get("target", 0)) - target) < 1e-9)]
+        price_alerts.append({
+            "ticker": ticker, "target": target, "direction": direction,
+            "base_price": price,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        arrow = "이하로 내려가면" if direction == "below" else "이상으로 오르면"
+        now_text = f"현재가 {_fmt_price(price)} · " if price is not None else "현재가 확인 불가 · "
+        return (f"🔔 {esc(ticker)} 가격 알림을 등록했어요.\n"
+                f"{now_text}{_fmt_price(target)} {arrow} 알려드릴게요."), _toss_buttons(ticker)
+    if name == "계산":
+        numbers = command["numbers"]
+        avg_price, quantity = numbers[0], numbers[1]
+        market = _ctx_market(ctx, ticker)
+        price = market.get("price")
+        lines = [f"🧮 <b>{esc(ticker)} 평단 계산</b>", "",
+                 f"• 평단가 {_fmt_price(avg_price)} · {quantity:,.0f}주"
+                 f" · 매수금액 {_fmt_money(avg_price * quantity)}"]
+        effective_avg, effective_qty = avg_price, quantity
+        if len(numbers) == 4:
+            added = calc_additional(avg_price, quantity, numbers[2], numbers[3])
+            effective_avg, effective_qty = added["new_avg"], added["total_qty"]
+            lines.append(f"• {_fmt_price(numbers[2])}에 {numbers[3]:,.0f}주 추가 매수 시")
+            lines.append(f"• <b>새 평단가 {_fmt_price(effective_avg)}</b>"
+                         f" · 총 {effective_qty:,.0f}주"
+                         f" · 총 매수금액 {_fmt_money(added['total_cost'])}")
+        if price is not None:
+            result = calc_position(effective_avg, effective_qty, float(price))
+            lines.append(f"• 현재가 {_fmt_price(price)}")
+            lines.append(f"• 평가금액 {_fmt_money(result['value'])}")
+            sign = "+" if result["profit"] >= 0 else "-"
+            lines.append(f"• 손익 <b>{sign}{_fmt_money(abs(result['profit']))}</b>"
+                         f" ({result['pct']:+.2f}%)")
+            for pct in (10, 20, 50, 100):
+                lines.append(f"• 평단 대비 +{pct}% 가격: {_fmt_price(effective_avg * (1 + pct / 100))}")
+        else:
+            lines.append("• 현재가를 확인하지 못해 손익은 계산할 수 없어요.")
+        return "\n".join(lines), _toss_buttons(ticker)
+    return COMMAND_HELP, None
+
+
+def check_price_alerts(alerts, dry_run=False, send_func=None):
+    """등록된 가격 알림을 확인해 도달하면 발송하고 삭제한다."""
+    price_alerts = alerts.get("price_alerts") or []
+    if not price_alerts:
+        return 0
+    send = send_func or send_telegram
+    remaining = []
+    fired = 0
+    for alert in price_alerts:
+        ticker = alert.get("ticker", "")
+        try:
+            market = get_alpaca_info(ticker)
+            price = market.get("price")
+        except Exception as e:
+            log("가격알림 확인 실패", ticker, repr(e))
+            remaining.append(alert)
+            continue
+        if not price_alert_reached(alert, price):
+            remaining.append(alert)
+            continue
+        arrow = "이하로 내려왔어요" if alert.get("direction") == "below" else "이상으로 올랐어요"
+        message = (
+            f"🔔 <b>가격 알림 · {html.escape(ticker)}</b>\n\n"
+            f"목표가 {_fmt_price(alert['target'])} {arrow}.\n"
+            f"현재가 <b>{_fmt_price(price)}</b>"
+        )
+        if dry_run:
+            log("DRY-RUN 가격알림 예정", ticker, alert["target"], price)
+            print(message)
+            remaining.append(alert)  # dry-run에서는 삭제하지 않는다.
+            fired += 1
+            continue
+        try:
+            send(message, _toss_buttons(ticker))
+        except Exception as e:
+            log("가격알림 전송 실패", ticker, repr(e))
+            remaining.append(alert)
+            continue
+        fired += 1
+        log("가격알림 발송", ticker, alert["target"], price)
+    if not dry_run:
+        alerts["price_alerts"] = remaining
+    return fired
+
+
+def process_telegram_commands(alerts, by_ticker, by_cik, dry_run=False,
+                              updates=None, send_func=None):
+    """새 텔레그램 메시지를 읽어 명령에 답장한다. 처리 건수를 돌려준다.
+
+    - TELEGRAM_CHAT_ID와 같은 채팅 메시지만 처리한다.
+    - offset을 alerts에 저장해 중복 답장을 막는다. dry_run에서는
+      offset을 전진시키지 않아 실제 메시지가 사라지지 않는다.
+    - 처음 실행(offset 없음)에는 과거 메시지에 답하지 않고 기준만 잡는다.
+    """
+    if updates is None:
+        if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
+            return 0
+        payload = {"timeout": 0, "allowed_updates": ["message"]}
+        offset = alerts.get("telegram_offset")
+        if offset is not None:
+            payload["offset"] = int(offset)
+        updates = telegram_api("getUpdates", payload) or []
+    if not updates:
+        return 0
+    if alerts.get("telegram_offset") is None and not dry_run:
+        alerts["telegram_offset"] = max(int(u.get("update_id", 0)) for u in updates) + 1
+        log("텔레그램 명령", "과거 메시지는 건너뛰고 기준 offset만 저장")
+        return 0
+    send = send_func or send_telegram
+    ctx = _command_context(by_ticker, by_cik)
+    handled = 0
+    for update in updates:
+        update_id = int(update.get("update_id", 0))
+        offset = alerts.get("telegram_offset")
+        if offset is not None and update_id < int(offset):
+            continue  # 이미 처리한 메시지
+        message = update.get("message") or {}
+        chat_id = str((message.get("chat") or {}).get("id", ""))
+        text = message.get("text", "")
+        try:
+            if chat_id == str(TELEGRAM_CHAT_ID) and text:
+                command = parse_command(text)
+                if command is None:
+                    reply, buttons = (
+                        "명령을 이해하지 못했어요. <b>도움말</b>이라고 보내면 "
+                        "사용법을 알려드릴게요.", None)
+                else:
+                    reply, buttons = handle_command(command, alerts, ctx)
+                if dry_run:
+                    log("DRY-RUN 명령 답장 예정", text[:80])
+                    print(reply)
+                    print("-" * 60, flush=True)
+                else:
+                    send(reply, buttons,
+                         reply_to_message_id=message.get("message_id"))
+                handled += 1
+        except Exception as e:
+            log("텔레그램 명령 처리 실패", text[:80], repr(e))
+        finally:
+            if not dry_run:
+                alerts["telegram_offset"] = update_id + 1
+    return handled
+
+
 def run_once(dry_run=False):
     seen = load_json(SEEN_FILE, {})
     if not isinstance(seen, dict):
@@ -2447,6 +3275,22 @@ def run_once(dry_run=False):
     if not by_ticker:
         log("수집 실패", "SEC 티커 목록을 불러오지 못해 이번 실행을 중단합니다.")
         return 1
+
+    # ---- 텔레그램 명령 답변 + 가격 도달 알림 (실패해도 수집은 계속) ----
+    try:
+        handled = process_telegram_commands(alerts, by_ticker, by_cik, dry_run=dry_run)
+        if handled:
+            log("텔레그램 명령", f"{handled}건 답장")
+    except Exception as e:
+        log("텔레그램 명령 처리 실패", repr(e))
+    try:
+        fired = check_price_alerts(alerts, dry_run=dry_run)
+        if fired:
+            log("가격알림", f"{fired}건 도달")
+    except Exception as e:
+        log("가격알림 확인 실패", repr(e))
+    if not dry_run:
+        persist()
 
     cutoff = None
     if LOOKBACK_HOURS > 0:
@@ -3086,6 +3930,138 @@ def self_test():
     message4 = format_alert(98, "ABCD", "ABCD Therapeutics Inc", item, matches, {},
                             market4, "Nasdaq", text)
     assert "Distribution 경고" in message4
+    # ---- 텔레그램 명령 파싱 ----
+    assert parse_command("설명 abcd") == {"name": "설명", "ticker": "ABCD"}
+    assert parse_command("진짜 ABCD")["name"] == "진짜"
+    assert parse_command("진입 ABCD")["name"] == "진입"
+    assert parse_command("계산 ABCD 1.20 1,000")["numbers"] == [1.20, 1000.0]
+    assert parse_command("계산 ABCD 1.20 1000 0.90 500")["numbers"] == [1.20, 1000.0, 0.90, 500.0]
+    assert parse_command("수량 1000000 2 1.20 1.05")["numbers"] == [1000000.0, 2.0, 1.20, 1.05]
+    assert parse_command("알림 ABCD 1.50") == {"name": "알림", "ticker": "ABCD", "target": 1.50}
+    assert parse_command("알림목록")["name"] == "알림목록"
+    assert parse_command("알림삭제 ABCD")["ticker"] == "ABCD"
+    assert parse_command("도움말")["name"] == "도움말"
+    assert parse_command("안녕") is None
+    assert parse_command("설명") is None
+    assert parse_command("계산 ABCD abc 100") is None
+
+    # 평단/추가매수/수량 계산
+    pos = calc_position(1.20, 1000, 1.50)
+    assert abs(pos["profit"] - 300) < 1e-9 and abs(pos["pct"] - 25.0) < 1e-9
+    added = calc_additional(1.20, 1000, 0.90, 500)
+    assert abs(added["new_avg"] - 1.10) < 1e-9 and added["total_qty"] == 1500
+    size = calc_position_size(1000000, 2, 1.20, 1.05)
+    assert size["shares"] == 133333
+    assert abs(size["risk_amount"] - 20000) < 1e-9
+    assert size["max_loss"] <= 20000
+    assert calc_position_size(1000000, 2, 1.20, 1.20) is None
+
+    # ATR / 지지·저항 / 손익비 재료
+    atr = compute_atr(bars_fixture)
+    assert atr is not None and 0.05 < atr < 0.15
+    levels = support_resistance(market3)
+    assert levels["resistance_20d"] > levels["support_20d"]
+    assert levels["vwap"] == 1.13 and levels["prev_close"] == 1.02
+
+    # 가짜 상승 점수: 건강한 상승은 낮고, Distribution은 높다.
+    fake_score, fake_label, _ = fake_rise_assessment(market3, ind3)
+    assert fake_score < 20 and fake_label == "낮음"
+    fake_score4, fake_label4, fake_reasons4 = fake_rise_assessment(market4, ind4)
+    assert fake_score4 >= 40 and fake_reasons4
+
+    # 진입 체크리스트 등급
+    entry_score, entry_grade, entry_checks = entry_checklist(
+        market3, ind3, [], matches)
+    assert entry_grade == "진입 가능" and entry_score >= 6 and entry_checks
+    bad_score, bad_grade, _ = entry_checklist(
+        market4, ind4, ["워런트: 아직 남아 있음"], [])
+    assert bad_grade in ("주의", "회피") and bad_score < entry_score
+
+    # 희석 오버행 가격대
+    overhang = overhang_lines(text, current_price=1.00)
+    joined_overhang = "\n".join(overhang)
+    assert "워런트 행사가 $1.50" in joined_overhang
+    assert "전환가 $1.10" in joined_overhang
+
+    # 명령 처리: 수량/가격알림 등록·목록·삭제 (네트워크 없이 캐시 주입)
+    cmd_ctx = _command_context(by_ticker, by_cik)
+    cmd_ctx["market"]["ABCD"] = dict(market3)
+    cmd_alerts = {}
+    reply, _ = handle_command(parse_command("수량 1000000 2 1.20 1.05"), cmd_alerts, cmd_ctx)
+    assert "적정 수량 133,333주" in reply
+    reply, buttons = handle_command(parse_command("알림 ABCD 1.50"), cmd_alerts, cmd_ctx)
+    assert "가격 알림을 등록" in reply and buttons
+    assert cmd_alerts["price_alerts"][0]["direction"] == "above"
+    reply, _ = handle_command(parse_command("알림 ABCD 1.00"), cmd_alerts, cmd_ctx)
+    assert cmd_alerts["price_alerts"][1]["direction"] == "below"
+    reply, _ = handle_command(parse_command("알림목록"), cmd_alerts, cmd_ctx)
+    assert "ABCD" in reply and "$1.50" in reply
+    reply, _ = handle_command(parse_command("알림삭제 ABCD"), cmd_alerts, cmd_ctx)
+    assert "삭제했어요" in reply and cmd_alerts["price_alerts"] == []
+    reply, _ = handle_command(parse_command("계산 ABCD 1.20 1000"), cmd_alerts, cmd_ctx)
+    assert "평단 계산" in reply and "현재가 $1.20" in reply
+    reply, _ = handle_command(parse_command("설명 ZZZZ"), cmd_alerts, cmd_ctx)
+    assert "찾지 못했어요" in reply
+
+    # 가격 도달 판정 + 발송 후 삭제
+    assert price_alert_reached({"direction": "above", "target": 1.50}, 1.50)
+    assert not price_alert_reached({"direction": "above", "target": 1.50}, 1.49)
+    assert price_alert_reached({"direction": "below", "target": 1.00}, 0.99)
+    assert not price_alert_reached({"direction": "below", "target": 1.00}, None)
+    sent_messages = []
+
+    def fake_send(message, buttons=None, reply_to_message_id=None):
+        sent_messages.append(message)
+        return {"ok": True}
+
+    global TELEGRAM_CHAT_ID, get_alpaca_info
+    saved_chat_id = TELEGRAM_CHAT_ID
+    saved_get_alpaca = get_alpaca_info
+    try:
+        TELEGRAM_CHAT_ID = "12345"
+        get_alpaca_info = lambda ticker: {"price": 1.60}
+        fire_alerts = {"price_alerts": [
+            {"ticker": "ABCD", "target": 1.50, "direction": "above"},
+            {"ticker": "ABCD", "target": 2.00, "direction": "above"},
+        ]}
+        assert check_price_alerts(fire_alerts, send_func=fake_send) == 1
+        assert len(fire_alerts["price_alerts"]) == 1
+        assert "가격 알림" in sent_messages[-1]
+
+        # offset 중복 방지: 이미 처리한 update_id는 다시 답하지 않는다.
+        sent_messages.clear()
+        offset_alerts = {"telegram_offset": 10}
+        updates = [
+            {"update_id": 9, "message": {"message_id": 1,
+             "chat": {"id": 12345}, "text": "도움말"}},
+            {"update_id": 10, "message": {"message_id": 2,
+             "chat": {"id": 12345}, "text": "도움말"}},
+            {"update_id": 11, "message": {"message_id": 3,
+             "chat": {"id": 99999}, "text": "도움말"}},
+        ]
+        handled = process_telegram_commands(
+            offset_alerts, by_ticker, by_cik, updates=updates, send_func=fake_send)
+        assert handled == 1 and len(sent_messages) == 1
+        assert offset_alerts["telegram_offset"] == 12
+        # 같은 업데이트를 다시 넣어도 답장이 늘지 않는다.
+        handled = process_telegram_commands(
+            offset_alerts, by_ticker, by_cik, updates=updates, send_func=fake_send)
+        assert handled == 0 and len(sent_messages) == 1
+        # 처음 실행(offset 없음)에는 과거 메시지에 답하지 않는다.
+        fresh_alerts = {}
+        handled = process_telegram_commands(
+            fresh_alerts, by_ticker, by_cik, updates=updates, send_func=fake_send)
+        assert handled == 0 and fresh_alerts["telegram_offset"] == 12
+        # dry_run에서는 offset이 전진하지 않는다.
+        dry_alerts = {"telegram_offset": 10}
+        handled = process_telegram_commands(
+            dry_alerts, by_ticker, by_cik, dry_run=True,
+            updates=updates, send_func=fake_send)
+        assert handled == 1 and dry_alerts["telegram_offset"] == 10
+    finally:
+        TELEGRAM_CHAT_ID = saved_chat_id
+        get_alpaca_info = saved_get_alpaca
+
     log("SELF-TEST", "통과")
     return 0
 
