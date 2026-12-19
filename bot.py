@@ -2740,12 +2740,32 @@ COMMAND_HELP = (
     "• <b>0827 매집</b> — 급등 전 매집·차트 신호 종목 순위 (핵심)\n"
     "• <b>0827 급등</b> — 이미 오른 종목 확인용 거래량 순위\n"
     "• <b>알림 ABCD 1.50</b> — 1.50달러 도달 시 알림\n"
-    "• <b>거래내역 사진</b>을 보내면 원금·플러스·마이너스·총합을 정리해요\n\n"
+    "• <b>거래내역 사진</b>을 보내면 보유 종목과 목표 1억 진행 상황을 정리해요\n"
+    "• <b>0827 목표</b> — 목표 금액까지 얼마나 남았는지 확인\n\n"
     "설명·진짜·진입·계산·수량은 따로 외울 필요 없어요. "
     "<b>0827 티커</b>에 다 들어있어요.\n"
     "급등 점수 60점 이상 종목은 자동으로 알려드려요.\n\n"
     "답장은 봇 실행 주기(최대 몇 분)에 맞춰 와요."
 )
+
+
+def _parse_goal_amount(token):
+    """'1억', '5000만원', '100000000' 같은 목표 금액을 원 단위로 바꾼다."""
+    text = str(token or "").replace(",", "").replace(" ", "").strip()
+    if not text:
+        return None
+    mult = 1
+    if text.endswith("억"):
+        mult, text = 100_000_000, text[:-1]
+    elif text.endswith("만원"):
+        mult, text = 10_000, text[:-2]
+    elif text.endswith("원"):
+        text = text[:-1]
+    try:
+        value = float(text) * mult
+    except ValueError:
+        return None
+    return value if value > 0 else None
 
 
 def parse_command(text):
@@ -2757,6 +2777,11 @@ def parse_command(text):
         return {"name": "급등"}
     if re.fullmatch(r"(?:0827(?:\s+|/)?)?매집", raw) or raw == "/매집":
         return {"name": "매집"}
+    goal_match = re.fullmatch(
+        r"(?:0827(?:\s+|/)?)?목표(?:\s+([\d,]+(?:\.\d+)?\s*(?:억|만원|원)?))?", raw)
+    if goal_match:
+        amount = _parse_goal_amount(goal_match.group(1))
+        return {"name": "목표", "amount": amount}
     report_match = re.fullmatch(
         r"0827(?:\s+|/)?(\$?[A-Za-z][A-Za-z0-9.\-]{0,9})?", raw)
     if report_match:
@@ -5263,6 +5288,14 @@ def handle_command(command, alerts, ctx):
     name = command["name"]
     if name == "도움말":
         return COMMAND_HELP, None
+    if name == "목표":
+        if command.get("amount"):
+            goal = _goal_state(alerts)
+            goal["target"] = float(command["amount"])
+            return ("🎯 목표 금액을 <b>" + _fmt_amount(goal["target"])
+                    + "</b>으로 바꿨어요.\n\n"
+                    + format_goal_progress(alerts)), None
+        return format_goal_progress(alerts), None
     if name == "급등":
         return build_surge_list_message(ctx)
     if name == "매집":
@@ -5486,7 +5519,183 @@ def _fmt_amount(value, currency="원"):
     return f"{sign}{abs(value):,.0f}{currency}"
 
 
-def format_trade_summary(text, source="텍스트"):
+DEFAULT_GOAL_AMOUNT = 100_000_000  # 목표 1억 원
+_HOLDING_UI_WORDS = ("차트", "호가", "종목정보", "커뮤니티", "내 주식", "물타기",
+                     "계산기", "보유 수량", "총 금액", "주 평균", "평균단가",
+                     "현재가", "평가금액", "손익", "수익률", "주문", "매수",
+                     "매도", "관심", "뉴스", "공시", "재무", "배당")
+
+
+def _fix_ocr_decimal(token):
+    """OCR에서 소수점이 빠진 달러 가격을 보정한다. 예: $0041 -> 0.41"""
+    text = str(token or "").replace(",", "").strip()
+    if "." in text:
+        try:
+            return float(text)
+        except ValueError:
+            return None
+    if re.fullmatch(r"0\d{2,}", text):
+        # $0041, $041 처럼 0으로 시작하면 소수점 누락으로 보고 /100
+        return int(text) / 100.0
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def parse_holding_screen(text):
+    """보유 종목 화면 OCR에서 종목명·현재가·평단·수량·총금액·등락률을 뽑는다."""
+    raw = str(text or "")
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+    holding = {}
+
+    name = ""
+    for line in lines:
+        cleaned = re.sub(r"[^가-힣A-Za-z0-9&\.\- ]", " ", line).strip()
+        cleaned = re.sub(r"\s+", " ", cleaned)
+        if len(cleaned.replace(" ", "")) < 2:
+            continue
+        if any(w in cleaned for w in _HOLDING_UI_WORDS):
+            continue
+        if re.search(r"[가-힣]{2,}", cleaned):
+            name = cleaned
+            break
+    if name:
+        holding["name"] = name
+
+    m = re.search(r"([+\-−]?\d+(?:\.\d+)?)\s*%", raw)
+    if m:
+        holding["change_pct"] = float(m.group(1).replace("−", "-"))
+
+    m = re.search(r"(?:보유\s*수량|수량)[^\d]{0,20}([\d,]+)\s*주", raw)
+    if not m:
+        m = re.search(r"([\d,]{2,})\s*주", raw)
+    if m:
+        holding["quantity"] = float(m.group(1).replace(",", ""))
+
+    m = re.search(r"(?:총\s*금액|평가금액|총자산|총\s*자산)[^\d]{0,20}([\d,]+)\s*원", raw)
+    if m:
+        holding["total_amount"] = float(m.group(1).replace(",", ""))
+
+    m = re.search(r"(?:주\s*평균|평균단가|평단가|평단)[^$\d]{0,20}\$?\s*(\d[\d,]*(?:\.\d+)?)", raw)
+    if m:
+        avg = _fix_ocr_decimal(m.group(1))
+        if avg:
+            holding["avg_price"] = avg
+            holding["avg_currency"] = "달러" if "$" in raw[max(0, m.start()):m.end() + 5] else "원"
+
+    m = re.search(r"현재가[^\d]{0,20}([\d,]+(?:\.\d+)?)\s*(원|달러)?", raw)
+    if m:
+        holding["current_price"] = float(m.group(1).replace(",", ""))
+        holding["current_currency"] = m.group(2) or "원"
+    else:
+        # 총금액이 아닌 단독 '55원' 같은 현재가 후보
+        for line in lines:
+            if "총" in line or "금액" in line:
+                continue
+            m2 = re.fullmatch(r"[^\d]*([\d,]+)\s*원[^\d]*", line)
+            if m2:
+                value = float(m2.group(1).replace(",", ""))
+                if value != holding.get("total_amount"):
+                    holding["current_price"] = value
+                    holding["current_currency"] = "원"
+                    break
+    # 종목 화면으로 볼 근거가 2개 이상일 때만
+    keys = [k for k in ("name", "quantity", "total_amount", "avg_price")
+            if k in holding]
+    return holding if len(keys) >= 2 else {}
+
+
+def _goal_state(alerts):
+    goal = alerts.get("goal") if isinstance(alerts, dict) else None
+    if not isinstance(goal, dict):
+        goal = {}
+        if isinstance(alerts, dict):
+            alerts["goal"] = goal
+    if not goal.get("target"):
+        goal["target"] = DEFAULT_GOAL_AMOUNT
+    return goal
+
+
+def _goal_lines(target, total, prev_total=None):
+    remaining = max(target - total, 0)
+    pct = total / target * 100 if target else 0
+    filled = max(0, min(10, int(round(pct / 10))))
+    bar = "█" * filled + "░" * (10 - filled)
+    lines = [
+        f"🎯 <b>목표 {_fmt_amount(target)}</b>",
+        f"• 현재 총액 <b>{_fmt_amount(total)}</b>",
+        f"• 달성률 <b>{pct:.2f}%</b>  {bar}",
+    ]
+    if remaining > 0:
+        lines.append(f"• 목표까지 <b>{_fmt_amount(remaining)}</b> 남았어요")
+    else:
+        lines.append("• 🎉 목표를 달성했어요!")
+    if prev_total is not None and prev_total != total:
+        diff = total - prev_total
+        if diff > 0:
+            lines.append(f"• 지난 확인보다 <b>+{_fmt_amount(diff)}</b> — "
+                         f"목표에 그만큼 가까워졌어요 📈")
+        else:
+            lines.append(f"• 지난 확인보다 <b>-{_fmt_amount(abs(diff))}</b> — "
+                         f"목표에서 그만큼 멀어졌어요 📉")
+    elif prev_total is not None:
+        lines.append("• 지난 확인과 같은 금액이에요")
+    return lines
+
+
+def format_goal_progress(alerts, total=None, update=False):
+    """목표 진행 상황. total을 주면 현재 총액으로 기록(update=True)할 수 있다."""
+    goal = _goal_state(alerts if isinstance(alerts, dict) else {})
+    target = float(goal.get("target") or DEFAULT_GOAL_AMOUNT)
+    prev_total = goal.get("last_total")
+    if total is None:
+        total = prev_total
+        prev_total = None
+    if total is None:
+        return ("🎯 <b>목표 " + _fmt_amount(target) + "</b>\n\n"
+                "아직 확인한 총액이 없어요. 보유 종목 사진이나 거래내역을 "
+                "보내주시면 현재 총액과 목표까지 남은 금액을 정리해드릴게요.")
+    total = float(total)
+    lines = _goal_lines(target, total,
+                        float(prev_total) if prev_total is not None else None)
+    if update and isinstance(alerts, dict):
+        goal["last_total"] = total
+        goal["last_at"] = datetime.now(timezone.utc).isoformat()
+    return "\n".join(lines)
+
+
+def format_trade_summary(text, source="텍스트", alerts=None):
+    holding = parse_holding_screen(text)
+    if holding:
+        lines = [f"🧾 <b>보유 종목 정리 ({source})</b>", ""]
+        if holding.get("name"):
+            lines.append(f"📌 <b>{html.escape(holding['name'])}</b>")
+        if holding.get("current_price") is not None:
+            cur = holding.get("current_currency", "원")
+            price_text = (f"${holding['current_price']:,.2f}" if cur == "달러"
+                          else _fmt_amount(holding["current_price"]))
+            line = f"• 현재가 {price_text}"
+            if holding.get("change_pct") is not None:
+                line += f" ({holding['change_pct']:+.1f}%)"
+            lines.append(line)
+        elif holding.get("change_pct") is not None:
+            lines.append(f"• 등락률 {holding['change_pct']:+.1f}%")
+        if holding.get("avg_price") is not None:
+            cur = holding.get("avg_currency", "원")
+            avg_text = (f"${holding['avg_price']:,.2f}" if cur == "달러"
+                        else _fmt_amount(holding["avg_price"]))
+            lines.append(f"• 평균단가 {avg_text}")
+        if holding.get("quantity") is not None:
+            lines.append(f"• 보유 수량 {holding['quantity']:,.0f}주")
+        total = holding.get("total_amount")
+        if total is not None:
+            lines.append(f"• 총 금액 <b>{_fmt_amount(total)}</b>")
+            lines += ["", format_goal_progress(alerts if alerts is not None else {}, total=total,
+                                                update=alerts is not None)]
+        lines += ["", "⚠️ 숫자를 잘못 읽었을 수 있어요. 위 내용이 맞는지 확인해주세요."]
+        return "\n".join(lines)[:4096]
+
     entries = parse_trade_amounts(text)
     lines = [f"🧾 <b>거래내역 정리 ({source})</b>", ""]
     if not entries:
@@ -5495,7 +5704,6 @@ def format_trade_summary(text, source="텍스트"):
                   "더 크게 찍어서 다시 보내주세요."]
         return "\n".join(lines)
     summary = summarize_trade_amounts(entries)
-    lines.append(f"찾은 금액 {summary['count']}개")
     for e in entries[:30]:
         mark = "➕" if e["value"] > 0 else "➖"
         kind = f" ({e['kind']})" if e["kind"] else ""
@@ -5508,10 +5716,13 @@ def format_trade_summary(text, source="텍스트"):
               f"순합계: <b>{_fmt_amount(summary['net'])}</b>"]
     if summary["principal"]:
         lines.append(f"원금으로 보이는 금액: <b>{_fmt_amount(summary['principal'])}</b>")
-    snippet = "\n".join(
-        ln.strip() for ln in str(text or "").splitlines() if ln.strip())[:600]
-    if snippet:
-        lines += ["", "읽은 내용 일부:", html.escape(snippet)]
+    # 총자산/총 금액이 명시된 경우 목표 추적에 반영
+    m = re.search(r"(?:총자산|총\s*자산|총\s*금액|평가금액)[^\d]{0,20}([\d,]+)\s*원",
+                  str(text or ""))
+    if m:
+        total = float(m.group(1).replace(",", ""))
+        lines += ["", format_goal_progress(alerts if alerts is not None else {}, total=total,
+                                            update=alerts is not None)]
     lines += ["", "⚠️ 숫자를 잘못 읽었을 수 있어요. 위 금액이 맞는지 꼭 확인해주세요."]
     return "\n".join(lines)[:4096]
 
@@ -5564,7 +5775,7 @@ def ocr_image_bytes(data):
     return result.stdout or ""
 
 
-def handle_photo_message(message):
+def handle_photo_message(message, alerts=None):
     file_id = extract_photo_file_id(message)
     if not file_id:
         return "사진을 찾지 못했어요. 다시 보내주세요."
@@ -5575,7 +5786,8 @@ def handle_photo_message(message):
         return ("사진을 읽지 못했어요... 더 크고 선명하게 찍어서 "
                 "다시 보내주시거나, 거래내역을 텍스트로 보내주세요.")
     caption = str((message or {}).get("caption") or "")
-    return format_trade_summary((caption + "\n" + text).strip(), source="사진")
+    return format_trade_summary((caption + "\n" + text).strip(),
+                                source="사진", alerts=alerts)
 
 
 
@@ -5617,12 +5829,13 @@ def process_telegram_commands(alerts, by_ticker, by_cik, dry_run=False,
         try:
             if chat_id == str(TELEGRAM_CHAT_ID) and (text or message.get("photo")):
                 if message.get("photo"):
-                    reply = (photo_handler or handle_photo_message)(message)
+                    reply = (photo_handler(message) if photo_handler
+                         else handle_photo_message(message, alerts))
                     buttons = None
                 else:
                     command = parse_command(text)
                     if command is None and looks_like_trade_text(text):
-                        reply, buttons = format_trade_summary(text), None
+                        reply, buttons = format_trade_summary(text, alerts=alerts), None
                     elif command is None:
                         reply, buttons = (
                             "명령을 이해하지 못했어요. <b>0827</b>이라고 보내면 "
@@ -6906,6 +7119,36 @@ def self_test():
         trade_reply = format_trade_summary(trade_text)
         assert "플러스 합계" in trade_reply and "순합계" in trade_reply
         assert "잘못 읽었을 수" in trade_reply
+        # 보유 종목 화면 OCR 예시 + 목표 1억 추적
+        holding_text = ("파이브로바이오로직스\n528 -7.1%\n차트 호가 종목정보 커뮤니티\n"
+                        "호가\n내 주식 물타기 계산기\n55원\n주 평균 원\n$0041\n"
+                        "보유 수량 8,038주\n총 금액 423,415원")
+        holding = parse_holding_screen(holding_text)
+        assert holding["name"] == "파이브로바이오로직스", holding
+        assert holding["current_price"] == 55
+        assert holding["avg_price"] == 0.41
+        assert holding["quantity"] == 8038
+        assert holding["total_amount"] == 423415
+        assert holding["change_pct"] == -7.1
+        goal_alerts = {}
+        holding_reply = format_trade_summary(holding_text, "사진", alerts=goal_alerts)
+        assert "보유 종목 정리" in holding_reply
+        assert "평균단가 $0.41" in holding_reply
+        assert "8,038주" in holding_reply and "423,415원" in holding_reply
+        assert "목표 100,000,000원" in holding_reply
+        assert "99,576,585원" in holding_reply  # 목표까지 남은 금액
+        assert "읽은 내용 일부" not in holding_reply
+        assert goal_alerts["goal"]["last_total"] == 423415
+        # 수익이 나면 가까워지고, 손실이면 멀어진다
+        up_reply = format_goal_progress(goal_alerts, total=523415, update=True)
+        assert "+100,000원" in up_reply and "가까워졌어요" in up_reply
+        down_reply = format_goal_progress(goal_alerts, total=423415, update=True)
+        assert "-100,000원" in down_reply and "멀어졌어요" in down_reply
+        # 목표 명령 파싱
+        assert parse_command("0827 목표")["name"] == "목표"
+        assert parse_command("목표 1억")["amount"] == 100_000_000
+        assert parse_command("목표 5000만원")["amount"] == 50_000_000
+        assert parse_command("0827 목표 200000000")["amount"] == 200_000_000
         assert looks_like_trade_text(trade_text)
         assert not looks_like_trade_text("0827 ABCD")
         assert "거래내역 사진" in COMMAND_HELP
