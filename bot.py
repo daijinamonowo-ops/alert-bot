@@ -21,6 +21,7 @@
 import argparse
 import gzip
 import html
+import io
 import json
 import os
 import re
@@ -5543,68 +5544,139 @@ def _fix_ocr_decimal(token):
         return None
 
 
+def _normalize_ocr_text(text):
+    """OCR 흔한 오인식을 보정한다: 전각, 숫자 속 O/l/I, 숫자 사이 공백."""
+    raw = str(text or "")
+    # 전각 숫자·기호를 반각으로
+    raw = raw.translate({0xFF10 + i: str(i) for i in range(10)})
+    raw = raw.translate({0xFF0C: ",", 0xFF0E: ".", 0xFF04: "$",
+                         0xFF05: "%", 0x2212: "-", 0x2013: "-"})
+    # $ O.41, $0041 같은 달러 가격의 O -> 0
+    raw = re.sub(r"\$\s*([0-9OoIl|.,]+)",
+                 lambda m: "$" + m.group(1).replace("O", "0").replace("o", "0")
+                 .replace("l", "1").replace("I", "1").replace("|", "1"), raw)
+    # 숫자가 섞인 토큰 안의 O/l/I/| 보정 (예: 8,O38 -> 8,038)
+    def _fix_token(m):
+        tok = m.group(0)
+        if any(c.isdigit() for c in tok):
+            return (tok.replace("O", "0").replace("o", "0")
+                    .replace("l", "1").replace("I", "1").replace("|", "1"))
+        return tok
+    raw = re.sub(r"[0-9OoIl|][0-9OoIl|,\.]*", _fix_token, raw)
+    # 423, 415 / 8, 038 / 0 . 41 처럼 끊긴 숫자 붙이기
+    raw = re.sub(r"(\d),\s+(\d)", r"\1,\2", raw)
+    raw = re.sub(r"(\d)\s+\.\s*(\d)", r"\1.\2", raw)
+    raw = re.sub(r"(\d)\s+,\s*(\d)", r"\1,\2", raw)
+    return raw
+
+
+def _holding_missing_items(holding):
+    labels = [("name", "종목명"), ("current_price", "현재가"),
+              ("avg_price", "평균단가"), ("quantity", "보유 수량"),
+              ("total_amount", "총 금액")]
+    return [label for key, label in labels if not holding.get(key)]
+
+
+
 def parse_holding_screen(text):
     """보유 종목 화면 OCR에서 종목명·현재가·평단·수량·총금액·등락률을 뽑는다."""
-    raw = str(text or "")
+    raw = _normalize_ocr_text(text)
     lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
     holding = {}
 
-    name = ""
-    for line in lines:
+    # 종목명: UI 문구를 제외하고 한글 비중이 높은 앞쪽 줄을 고른다.
+    best_name, best_score = "", -1
+    for idx, line in enumerate(lines[:12]):
         cleaned = re.sub(r"[^가-힣A-Za-z0-9&\.\- ]", " ", line).strip()
         cleaned = re.sub(r"\s+", " ", cleaned)
-        if len(cleaned.replace(" ", "")) < 2:
+        compact = cleaned.replace(" ", "")
+        if len(compact) < 2 or any(w in cleaned for w in _HOLDING_UI_WORDS):
             continue
-        if any(w in cleaned for w in _HOLDING_UI_WORDS):
+        if re.search(r"(원|달러|주|%)\s*$", cleaned) and re.search(r"\d", cleaned):
             continue
-        if re.search(r"[가-힣]{2,}", cleaned):
-            name = cleaned
-            break
-    if name:
-        holding["name"] = name
+        korean = len(re.findall(r"[가-힣]", cleaned))
+        if korean < 2:
+            continue
+        score = korean * 2 - idx - len(re.findall(r"\d", cleaned)) * 2
+        if score > best_score:
+            best_name, best_score = cleaned, score
+    if best_name:
+        holding["name"] = best_name
 
-    m = re.search(r"([+\-−]?\d+(?:\.\d+)?)\s*%", raw)
+    m = re.search(r"(?:수익률|손익률)[^\d+\-]{0,10}([+\-]?\d+(?:\.\d+)?)\s*%", raw)
     if m:
-        holding["change_pct"] = float(m.group(1).replace("−", "-"))
+        holding["pnl_pct"] = float(m.group(1))
+    m = re.search(r"([+\-]?\d+(?:\.\d+)?)\s*%", raw)
+    if m:
+        holding["change_pct"] = float(m.group(1))
 
-    m = re.search(r"(?:보유\s*수량|수량)[^\d]{0,20}([\d,]+)\s*주", raw)
+    m = re.search(r"(?:보유\s*수량|잔고\s*수량|수량)[^\d]{0,24}([\d,]+)\s*주?", raw)
     if not m:
         m = re.search(r"([\d,]{2,})\s*주", raw)
     if m:
         holding["quantity"] = float(m.group(1).replace(",", ""))
 
-    m = re.search(r"(?:총\s*금액|평가금액|총자산|총\s*자산)[^\d]{0,20}([\d,]+)\s*원", raw)
+    m = re.search(r"(?:총\s*금액|평가\s*금액|총\s*자산|보유\s*금액)"
+                  r"[^\d]{0,24}([\d,]+)\s*원", raw)
     if m:
         holding["total_amount"] = float(m.group(1).replace(",", ""))
 
-    m = re.search(r"(?:주\s*평균|평균단가|평단가|평단)[^$\d]{0,20}\$?\s*(\d[\d,]*(?:\.\d+)?)", raw)
+    m = re.search(r"(?:평균\s*단가|평단가|평단|주\s*평균|매입\s*평균|매수\s*평균|평균\s*매수가)"
+                  r"[^$\d]{0,24}(\$)?\s*(\d[\d,]*(?:\.\d+)?)\s*(원|달러)?", raw)
     if m:
-        avg = _fix_ocr_decimal(m.group(1))
+        avg = _fix_ocr_decimal(m.group(2))
         if avg:
             holding["avg_price"] = avg
-            holding["avg_currency"] = "달러" if "$" in raw[max(0, m.start()):m.end() + 5] else "원"
+            if m.group(1) or m.group(3) == "달러" or avg < 5:
+                holding["avg_currency"] = "달러"
+            else:
+                holding["avg_currency"] = "원"
 
-    m = re.search(r"현재가[^\d]{0,20}([\d,]+(?:\.\d+)?)\s*(원|달러)?", raw)
+    m = re.search(r"(?:현재가|현재\s*가격|주가)[^\d$]{0,20}(\$)?\s*([\d,]+(?:\.\d+)?)\s*(원|달러)?", raw)
     if m:
-        holding["current_price"] = float(m.group(1).replace(",", ""))
-        holding["current_currency"] = m.group(2) or "원"
+        holding["current_price"] = float(m.group(2).replace(",", ""))
+        holding["current_currency"] = "달러" if (m.group(1) or m.group(3) == "달러") else "원"
     else:
-        # 총금액이 아닌 단독 '55원' 같은 현재가 후보
+        candidates = []
         for line in lines:
-            if "총" in line or "금액" in line:
+            if any(w in line for w in ("총", "금액", "평균", "평단", "수량")):
                 continue
-            m2 = re.fullmatch(r"[^\d]*([\d,]+)\s*원[^\d]*", line)
-            if m2:
+            for m2 in re.finditer(r"([\d,]+)\s*원", line):
                 value = float(m2.group(1).replace(",", ""))
-                if value != holding.get("total_amount"):
-                    holding["current_price"] = value
-                    holding["current_currency"] = "원"
-                    break
-    # 종목 화면으로 볼 근거가 2개 이상일 때만
+                if value and value != holding.get("total_amount"):
+                    candidates.append(value)
+        if candidates:
+            qty, total = holding.get("quantity"), holding.get("total_amount")
+            if qty and total:
+                # 수량 x 현재가 ≈ 총금액인 후보를 우선한다.
+                candidates.sort(key=lambda v: abs(qty * v - total))
+            holding["current_price"] = candidates[0]
+            holding["current_currency"] = "원"
+
+    # 교차 검증으로 빠진 항목 보완 (수량 x 현재가 ≈ 총금액)
+    qty, total, cur = (holding.get("quantity"), holding.get("total_amount"),
+                       holding.get("current_price"))
+    if qty and total and not cur:
+        holding["current_price"] = round(total / qty, 2)
+        holding["current_currency"] = "원"
+    elif qty and cur and holding.get("current_currency") == "원" and not total:
+        holding["total_amount"] = round(qty * cur)
+    elif total and cur and holding.get("current_currency") == "원" and not qty and cur:
+        holding["quantity"] = round(total / cur)
+
+    # 평단이 원화면 원금·손익까지 계산
+    if (holding.get("avg_price") and holding.get("avg_currency") == "원"
+            and holding.get("quantity") and holding.get("total_amount")):
+        principal = holding["avg_price"] * holding["quantity"]
+        holding["principal"] = round(principal)
+        holding["pnl_amount"] = round(holding["total_amount"] - principal)
+        if principal:
+            holding.setdefault("pnl_pct",
+                               round((holding["total_amount"] / principal - 1) * 100, 2))
+
     keys = [k for k in ("name", "quantity", "total_amount", "avg_price")
             if k in holding]
     return holding if len(keys) >= 2 else {}
-
 
 def _goal_state(alerts):
     goal = alerts.get("goal") if isinstance(alerts, dict) else None
@@ -5688,11 +5760,22 @@ def format_trade_summary(text, source="텍스트", alerts=None):
             lines.append(f"• 평균단가 {avg_text}")
         if holding.get("quantity") is not None:
             lines.append(f"• 보유 수량 {holding['quantity']:,.0f}주")
+        if holding.get("principal") is not None:
+            lines.append(f"• 원금(평단 기준) {_fmt_amount(holding['principal'])}")
+            pnl = holding.get("pnl_amount")
+            if pnl is not None:
+                pct = holding.get("pnl_pct")
+                pct_text = f" ({pct:+.1f}%)" if pct is not None else ""
+                lines.append(f"• 손익 {_fmt_amount(pnl)}{pct_text}")
         total = holding.get("total_amount")
         if total is not None:
             lines.append(f"• 총 금액 <b>{_fmt_amount(total)}</b>")
             lines += ["", format_goal_progress(alerts if alerts is not None else {}, total=total,
                                                 update=alerts is not None)]
+        missing = _holding_missing_items(holding)
+        if missing:
+            lines += ["", f"못 읽은 항목: {', '.join(missing)}",
+                      "더 선명하게, 종목 정보 부분만 확대해서 캡처해 다시 보내주시면 더 정확히 읽어요."]
         lines += ["", "⚠️ 숫자를 잘못 읽었을 수 있어요. 위 내용이 맞는지 확인해주세요."]
         return "\n".join(lines)[:4096]
 
@@ -5700,8 +5783,9 @@ def format_trade_summary(text, source="텍스트", alerts=None):
     lines = [f"🧾 <b>거래내역 정리 ({source})</b>", ""]
     if not entries:
         lines += ["금액을 찾지 못했어요.",
+                  "못 읽은 항목: 종목명, 현재가, 평균단가, 보유 수량, 총 금액",
                   "사진이 흐리거나 글자가 작으면 못 읽을 수 있어요. "
-                  "더 크게 찍어서 다시 보내주세요."]
+                  "종목 정보 부분만 확대해서 캡처한 선명한 사진으로 다시 보내주세요."]
         return "\n".join(lines)
     summary = summarize_trade_amounts(entries)
     for e in entries[:30]:
@@ -5754,26 +5838,116 @@ def download_telegram_photo(file_id):
         return resp.read()
 
 
-def ocr_image_bytes(data):
-    exe = shutil.which("tesseract")
-    if not exe:
-        raise RuntimeError("사진 글자 읽기(OCR)가 아직 설치되지 않았어요.")
-    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+def _ocr_image_variants(data):
+    """Pillow 전처리 버전들을 만든다. Pillow가 없으면 원본만 돌려준다."""
+    variants = [("원본", data)]
+    try:
+        from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+    except Exception:
+        return variants
+    try:
+        img = Image.open(io.BytesIO(data))
+        img = ImageOps.exif_transpose(img).convert("L")
+    except Exception:
+        return variants
+    # 작은 글자를 키우되 과도하게 커지지 않게 상한을 둔다.
+    scale = 3 if max(img.size) < 1200 else 2 if max(img.size) < 2000 else 1
+    if scale > 1:
+        img = img.resize((img.width * scale, img.height * scale),
+                         Image.LANCZOS)
+    if max(img.size) > 3500:
+        img.thumbnail((3500, 3500), Image.LANCZOS)
+    gray = ImageOps.autocontrast(img)
+    gray = ImageEnhance.Contrast(gray).enhance(1.6)
+    gray = gray.filter(ImageFilter.SHARPEN)
+    # 단순 Otsu 이진화
+    hist = gray.histogram()
+    total_px = sum(hist) or 1
+    sum_all = sum(i * hist[i] for i in range(256))
+    sum_bg = weight_bg = 0
+    max_var, threshold = 0, 128
+    for i in range(256):
+        weight_bg += hist[i]
+        if not weight_bg:
+            continue
+        weight_fg = total_px - weight_bg
+        if not weight_fg:
+            break
+        sum_bg += i * hist[i]
+        mean_bg = sum_bg / weight_bg
+        mean_fg = (sum_all - sum_bg) / weight_fg
+        var = weight_bg * weight_fg * (mean_bg - mean_fg) ** 2
+        if var > max_var:
+            max_var, threshold = var, i
+    binary = gray.point(lambda px: 255 if px > threshold else 0)
+    for name, image in (("확대·대비", gray), ("이진화", binary),
+                        ("이진화 반전", ImageOps.invert(binary))):
+        buf = io.BytesIO()
+        image.save(buf, format="PNG")
+        variants.append((name, buf.getvalue()))
+    return variants
+
+
+def _ocr_text_score(text):
+    """OCR 결과 중 가장 그럴듯한 것을 고르는 점수."""
+    if not text or not text.strip():
+        return -100
+    holding = parse_holding_screen(text)
+    score = 0
+    for key, weight in (("name", 6), ("current_price", 5), ("avg_price", 5),
+                        ("quantity", 5), ("total_amount", 6),
+                        ("change_pct", 2)):
+        if holding.get(key):
+            score += weight
+    for label in ("보유", "수량", "총 금액", "총금액", "평균", "평단", "현재가"):
+        if label in text:
+            score += 2
+    score += min(len(parse_trade_amounts(text)), 10)
+    score += min(len(re.findall(r"[가-힣]", text)) / 20, 5)
+    # 깨진 기호가 많으면 감점
+    garbage = len(re.findall(r"[^가-힣A-Za-z0-9\s,.%$+\-()/]", text))
+    score -= min(garbage / 5, 8)
+    return score
+
+
+def _run_tesseract(exe, data, psm):
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
         tmp.write(data)
         tmp_path = tmp.name
     try:
         result = subprocess.run(
-            [exe, tmp_path, "stdout", "-l", "kor+eng", "--psm", "6"],
-            capture_output=True, text=True, timeout=60)
+            [exe, tmp_path, "stdout", "-l", "kor+eng", "--psm", str(psm)],
+            capture_output=True, text=True, timeout=45)
     finally:
         try:
             os.unlink(tmp_path)
         except OSError:
             pass
-    if result.returncode != 0:
-        raise RuntimeError("사진 글자를 읽지 못했어요. 더 선명하게 찍어주세요.")
-    return result.stdout or ""
+    return result.stdout or "" if result.returncode == 0 else ""
 
+
+def ocr_image_bytes(data):
+    exe = shutil.which("tesseract")
+    if not exe:
+        raise RuntimeError("사진 글자 읽기(OCR)가 아직 설치되지 않았어요.")
+    variants = _ocr_image_variants(data)
+    attempts = [(name, blob, 6) for name, blob in variants]
+    # 전처리본은 psm 4(열 단위)도 병행한다.
+    attempts += [(name, blob, 4) for name, blob in variants[1:3]]
+    best_text, best_score = "", -10 ** 9
+    for name, blob, psm in attempts:
+        try:
+            text = _run_tesseract(exe, blob, psm)
+        except Exception as e:
+            log("OCR 시도 실패", name, psm, repr(e))
+            continue
+        score = _ocr_text_score(text)
+        log("OCR 시도", name, f"psm{psm}", f"점수 {score:.1f}")
+        if score > best_score:
+            best_text, best_score = text, score
+    if not best_text.strip():
+        raise RuntimeError("사진 글자를 읽지 못했어요. 더 선명하게 찍어주세요.")
+    return best_text
 
 def handle_photo_message(message, alerts=None):
     file_id = extract_photo_file_id(message)
@@ -7139,6 +7313,35 @@ def self_test():
         assert "99,576,585원" in holding_reply  # 목표까지 남은 금액
         assert "읽은 내용 일부" not in holding_reply
         assert goal_alerts["goal"]["last_total"] == 423415
+        # OCR 오인식 보정: 숫자 속 O, 끊긴 숫자, 라벨 변형
+        messy = ("파이브로바이오로직스\n현재가 55원 -7.1%\n평균단가 $O.41\n"
+                 "보유수량 8,O38주\n총금액 423, 415원")
+        messy_holding = parse_holding_screen(messy)
+        assert messy_holding["quantity"] == 8038, messy_holding
+        assert messy_holding["total_amount"] == 423415, messy_holding
+        assert messy_holding["avg_price"] == 0.41, messy_holding
+        assert _normalize_ocr_text("$0041 8,O38") == "$0041 8,038"
+        # 교차 검증: 총금액이 없으면 수량 x 현재가로 보완
+        derived = parse_holding_screen("테스트종목\n현재가 100원\n보유 수량 10주\n평단 80원")
+        assert derived["total_amount"] == 1000, derived
+        assert derived["principal"] == 800 and derived["pnl_amount"] == 200
+        # 못 읽은 항목 안내
+        partial_reply = format_trade_summary(
+            "테스트종목\n보유 수량 10주\n총 금액 1,000원", "사진", alerts={})
+        assert "못 읽은 항목" in partial_reply and "평균단가" in partial_reply
+        assert "확대해서 캡처" in partial_reply
+        # OCR 점수: 항목이 많은 결과가 높다
+        assert _ocr_text_score(holding_text) > _ocr_text_score("깨진 @@@ 텍스트")
+        # 전처리: Pillow가 있으면 확대·이진화 버전이 생긴다
+        try:
+            from PIL import Image as _PILImage
+            _buf = io.BytesIO()
+            _PILImage.new("RGB", (200, 100), "white").save(_buf, format="PNG")
+            _variants = _ocr_image_variants(_buf.getvalue())
+            assert len(_variants) >= 3, _variants
+            assert _variants[0][0] == "원본"
+        except ImportError:
+            assert _ocr_image_variants(b"not-an-image") == [("원본", b"not-an-image")]
         # 수익이 나면 가까워지고, 손실이면 멀어진다
         up_reply = format_goal_progress(goal_alerts, total=523415, update=True)
         assert "+100,000원" in up_reply and "가까워졌어요" in up_reply
