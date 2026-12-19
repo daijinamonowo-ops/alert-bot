@@ -2472,7 +2472,7 @@ COMMAND_HELP = (
     "• <b>수량 1000000 2 1.20 1.05</b> — 계좌금액·리스크%·진입가·손절가로 적정 수량\n"
     "• <b>알림 ABCD 1.50</b> — 1.50달러 도달 시 알림\n"
     "• <b>알림목록</b> / <b>알림삭제 ABCD</b>\n"
-    "• <b>도움말</b>\n\n"
+    "• <b>0827</b> — 이 도움말\n\n"
     "답장은 봇 실행 주기(최대 몇 분)에 맞춰 와요."
 )
 
@@ -2485,7 +2485,7 @@ def parse_command(text):
     parts = raw.split(" ")
     head = parts[0].lstrip("/").lower()
     args = parts[1:]
-    if head in ("도움말", "help", "start", "명령어"):
+    if head in ("0827", "도움말", "help", "start", "명령어"):
         return {"name": "도움말"}
     if head in ("알림목록", "알림리스트"):
         return {"name": "알림목록"}
@@ -3225,7 +3225,7 @@ def process_telegram_commands(alerts, by_ticker, by_cik, dry_run=False,
                 command = parse_command(text)
                 if command is None:
                     reply, buttons = (
-                        "명령을 이해하지 못했어요. <b>도움말</b>이라고 보내면 "
+                        "명령을 이해하지 못했어요. <b>0827</b>이라고 보내면 "
                         "사용법을 알려드릴게요.", None)
                 else:
                     reply, buttons = handle_command(command, alerts, ctx)
@@ -3940,7 +3940,7 @@ def self_test():
     assert parse_command("알림 ABCD 1.50") == {"name": "알림", "ticker": "ABCD", "target": 1.50}
     assert parse_command("알림목록")["name"] == "알림목록"
     assert parse_command("알림삭제 ABCD")["ticker"] == "ABCD"
-    assert parse_command("도움말")["name"] == "도움말"
+    assert parse_command("0827")["name"] == "도움말"
     assert parse_command("안녕") is None
     assert parse_command("설명") is None
     assert parse_command("계산 ABCD abc 100") is None
