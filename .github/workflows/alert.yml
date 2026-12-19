@@ -73,5 +73,40 @@ jobs:
             exit 0
           fi
           git commit -m "Update alert bot state"
-          git pull --rebase origin "${GITHUB_REF_NAME}"
+          # 실행 중 코드가 교체돼도 상태 기록이 유실되지 않게 합쳐서 다시 올린다.
+          for i in 1 2 3; do
+            if git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"; then
+              exit 0
+            fi
+            git rebase --abort 2>/dev/null || true
+            cp seen.json /tmp/seen.json; cp alerts.json /tmp/alerts.json; cp watchlist.json /tmp/watchlist.json
+            git fetch origin "${GITHUB_REF_NAME}"
+            git reset --hard "origin/${GITHUB_REF_NAME}"
+            python3 - <<'PYEOF'
+          import json
+          for name in ("seen", "alerts", "watchlist"):
+              try:
+                  cur = json.load(open(f"{name}.json"))
+              except Exception:
+                  cur = {}
+              try:
+                  new = json.load(open(f"/tmp/{name}.json"))
+              except Exception:
+                  new = {}
+              if isinstance(cur, dict) and isinstance(new, dict):
+                  for k, v in new.items():
+                      if k == "counter":
+                          cur[k] = max(cur.get(k, 0), v)
+                      elif k == "telegram_offset":
+                          cur[k] = max(cur.get(k, 0), v)
+                      elif isinstance(v, dict) and isinstance(cur.get(k), dict):
+                          merged = dict(cur[k]); merged.update(v); cur[k] = merged
+                      else:
+                          cur[k] = v
+                  json.dump(cur, open(f"{name}.json", "w"), ensure_ascii=False, indent=1, sort_keys=True)
+          PYEOF
+            git add seen.json alerts.json watchlist.json
+            git diff --cached --quiet && exit 0
+            git commit -m "Update alert bot state"
+          done
           git push origin "HEAD:${GITHUB_REF_NAME}"
