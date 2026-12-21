@@ -3476,6 +3476,8 @@ def format_halt_alert(number, event, company, market, exchange, resumed=False):
         f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
         "",
         f"🏢 {esc(company or event.get('name') or '회사명 확인 불가')}",
+        "📰 출처: Nasdaq 거래정지 공지",
+        f'📰 <a href="{html.escape(event.get("link") or "https://www.nasdaqtrader.com/trader.aspx?id=tradehalts", quote=True)}">기사 원문 보기</a>',
         f"🕒 {'재개' if resumed else '정지'} 시각: {kst:%Y-%m-%d %H:%M} 한국시간",
         f"      미국 동부시간: {eastern:%Y-%m-%d %H:%M}",
         "",
@@ -3585,6 +3587,8 @@ def format_scheduled_summary(number, events):
         detail = " · ".join(part for part in [event.get("company"), event.get("name")] if part)
         if detail:
             lines.append(f"  {esc(detail[:140])}")
+        if event.get("url"):
+            lines.append(f'  📰 <a href="{html.escape(event["url"], quote=True)}">일정 원문 보기</a>')
     lines += [
         "",
         "종목을 누르면 토스 종목 화면으로 이동해요.",
@@ -3692,6 +3696,8 @@ def format_insider_alert(number, buy, item, market, exchange):
         f"🏢 {esc(buy.get('company') or '회사명 확인 불가')}",
         "📰 출처: SEC Form 4 공시",
     ]
+    if item.get("link"):
+        lines.append(f'📰 <a href="{html.escape(item["link"], quote=True)}">기사 원문 보기</a>')
     lines.extend("🕒 " + line if index == 0 else "      " + line
                  for index, line in enumerate(_published_time_lines(item)))
     lines += [
@@ -3722,6 +3728,8 @@ def format_13d_alert(number, ticker, company, percent, item, market, exchange):
         f"🏢 {esc(company or '회사명 확인 불가')}",
         "📰 출처: SEC SC 13D 공시",
     ]
+    if item.get("link"):
+        lines.append(f'📰 <a href="{html.escape(item["link"], quote=True)}">기사 원문 보기</a>')
     lines.extend("🕒 " + line if index == 0 else "      " + line
                  for index, line in enumerate(_published_time_lines(item)))
     percent_text = f"지분율 약 {percent:.1f}%로 " if percent is not None else ""
