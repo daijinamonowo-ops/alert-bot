@@ -33,6 +33,10 @@ jobs:
     steps:
       - name: 저장소 체크아웃
         uses: actions/checkout@v4
+        with:
+          # 대기 중이던 실행도 트리거 시점이 아니라 시작 시점의 최신
+          # main(최신 코드와 alerts.json 쿨다운 상태)을 보게 한다.
+          ref: main
 
       - name: Python 설정
         uses: actions/setup-python@v5
