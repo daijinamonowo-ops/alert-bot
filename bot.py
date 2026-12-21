@@ -4708,14 +4708,37 @@ def build_report_messages(ticker, ctx):
             concise.append(f"• 지지: {_fmt_price_krw(levels['support_20d'])}")
         if levels.get("resistance_20d"):
             concise.append(f"• 저항: {_fmt_price_krw(levels['resistance_20d'])}")
-    # 내 생각
-    if conclusion == "회피":
-        opinion = "저라면 지금은 안 사요. 점수가 낮아서, 강한 뉴스·공시가 나오거나 매집 점수가 오를 때까지 기다리는 게 좋겠어요."
-    elif conclusion == "진입 가능":
-        opinion = "저라면 소량만 보고, 손절 후보를 깨면 바로 정리하는 쪽이 좋겠어요. 저항 돌파 때 거래량이 붙는지도 같이 보세요."
+    # 내 생각: 점수·촉매·위험·가격대를 보고 종목마다 다르게 쓴다.
+    bits = []
+    if cat_labels:
+        bits.append(f"촉매({cat_labels[0]})가 있어서 재료는 있어요")
     else:
-        opinion = "저라면 바로 사기보다 지켜봐요. 촉매가 나오거나 저항을 거래량과 함께 넘을 때 다시 보는 게 좋겠어요."
-    concise += ["", "💬 <b>내 생각</b>", opinion]
+        bits.append("아직 재료가 없어서 차트만으로 버티는 자리예요")
+    if accum['score'] >= 70:
+        bits.append(f"매집 {accum['score']:.0f}점이면 모이는 모습이 꽤 보여요")
+    elif accum['score'] >= 50:
+        bits.append(f"매집 {accum['score']:.0f}점은 애매한 중간이에요")
+    else:
+        bits.append(f"매집 {accum['score']:.0f}점이면 아직 모이는 모습이 약해요")
+    if fake_score >= 50:
+        bits.append("가짜 상승 가능성이 높아서 따라가면 물릴 수 있어요")
+    if risk_lines:
+        bits.append("희석 조건이 있어서 오를 때 매도 물량이 나올 수 있어요")
+    if levels.get("resistance_20d") and price:
+        dist = (levels["resistance_20d"] / price - 1) * 100
+        if dist <= 6:
+            bits.append(f"저항이 {dist:.1f}% 위에 가까워서, 넘으면 볼 만하고 못 넘으면 눌릴 자리예요")
+        elif dist > 20:
+            bits.append(f"저항까지 {dist:.0f}%나 남아서 당장 터질 자리는 아니에요")
+    if conclusion == "진입 가능":
+        action = "저라면 소량만, 손절 후보를 깨면 바로 정리해요."
+    elif accum['score'] >= 60 and cat_labels:
+        action = "저라면 지켜보다가 저항 돌파에 거래량이 붙을 때 봐요."
+    elif accum['score'] >= 60:
+        action = "저라면 재료가 나올 때까지 기다리되, 거래량이 갑자기 붙으면 다시 봐요."
+    else:
+        action = "저라면 지금은 안 사고, 점수가 오르거나 재료가 나올 때 다시 봐요."
+    concise += ["", "💬 <b>내 생각</b>", ". ".join(bits) + ". " + action]
     messages = []
     for part in (concise,):
         text = "\n".join(part)
