@@ -1747,7 +1747,12 @@ def _gnw_state():
 def _gnw_init_from_alerts(alerts, persist=True):
     """run_once 시작 시 alerts.json의 GlobeNewswire 메타데이터를 불러온다."""
     state = (alerts or {}).get("globenewswire") or {}
-    _GNW_RUNTIME["state"] = _gnw_merge_state(_gnw_state(), state)
+    runtime_state = _gnw_state()
+    merged = _gnw_merge_state(runtime_state, state)
+    # dict를 교체하면 이미 state 참조를 들고 있는 호출자가 분리돼
+    # 이후 쿨다운/성공 기록이 저장에서 빠진다. 같은 dict를 제자리 갱신한다.
+    runtime_state.clear()
+    runtime_state.update(merged)
     _GNW_RUNTIME["loaded"] = True
     _GNW_RUNTIME["persist"] = bool(persist)
 
@@ -1760,9 +1765,14 @@ def _gnw_persist_state():
         alerts = load_json(ALERTS_FILE, {})
         if not isinstance(alerts, dict):
             alerts = {}
-        merged = _gnw_merge_state(alerts.get("globenewswire") or {}, _gnw_state())
+        runtime_state = _gnw_state()
+        merged = _gnw_merge_state(
+            alerts.get("globenewswire") or {}, runtime_state)
         alerts["globenewswire"] = merged
-        _GNW_RUNTIME["state"] = merged
+        # 교체가 아니라 제자리 갱신: fetch_feed_items의 로컬 state 참조가
+        # 같은 dict를 계속 가리켜야 403 쿨다운과 성공 시각이 저장된다.
+        runtime_state.clear()
+        runtime_state.update(merged)
         save_json(ALERTS_FILE, alerts)
     except Exception as e:
         log("GlobeNewswire 상태 저장 실패", repr(e))
@@ -2018,11 +2028,13 @@ def fetch_feed_items(url, source, limit=None, fetch_func=None, now=None):
     feeds_state[url] = {"last_attempt_at": now.isoformat()}
     state["feeds"] = feeds_state
     _gnw_persist_state()
+    state = _gnw_state()  # 저장 뒤에도 현재 runtime 상태를 다시 잡는다.
     try:
         raw = fetch_func(url) if fetch_func else fetch_text(url, timeout=30, retries=1)
     except urllib.error.HTTPError as e:
         if e.code not in (403, 429):
             raise
+        state = _gnw_state()
         retry_after = None
         try:
             retry_after = _gnw_retry_after_seconds(
@@ -2041,6 +2053,7 @@ def fetch_feed_items(url, source, limit=None, fetch_func=None, now=None):
 
     items = parse_feed_items(raw, source, limit=None)
     cache[url] = items
+    state = _gnw_state()
     if state.get("consecutive_blocks") or state.get("cooldown_until"):
         state["consecutive_blocks"] = 0
         state["cooldown_until"] = None
@@ -8013,6 +8026,41 @@ def self_test():
     assert _gnw_parse_time(merged_gnw["cooldown_until"]) == (
         gnw_now + timedelta(hours=2))
     assert merged_gnw["consecutive_blocks"] == 2
+
+    # 실제 파일 저장 회귀: 요청 전 저장이 runtime dict를 교체하면
+    # 403 쿨다운과 성공 시각이 파일에서 빠지던 버그를 막는다.
+    global ALERTS_FILE
+    _old_alerts_file = ALERTS_FILE
+    try:
+        with tempfile.TemporaryDirectory() as _td:
+            ALERTS_FILE = os.path.join(_td, "alerts.json")
+            save_json(ALERTS_FILE, {"globenewswire": {
+                "cooldown_until": (gnw_now - timedelta(hours=4)).isoformat(),
+                "consecutive_blocks": 1,
+                "last_status": "http_403",
+            }})
+            _gnw_reset_runtime(load_json(ALERTS_FILE, {})["globenewswire"],
+                               persist=True)
+            assert fetch_feed_items(
+                GLOBENEWSWIRE_RSS, "GlobeNewswire",
+                fetch_func=gnw_403, now=gnw_now) == []
+            _saved = load_json(ALERTS_FILE, {})["globenewswire"]
+            assert _saved["consecutive_blocks"] == 2, _saved
+            assert _gnw_parse_time(_saved["cooldown_until"]) == (
+                gnw_now + timedelta(hours=2)), _saved
+            # 쿨다운이 지난 뒤 성공하면 성공 시각도 파일에 남는다.
+            _gnw_reset_runtime(_saved, persist=True)
+            assert len(fetch_feed_items(
+                GLOBENEWSWIRE_RSS, "GlobeNewswire",
+                fetch_func=gnw_ok,
+                now=gnw_now + timedelta(hours=2, minutes=8))) == 1
+            _saved = load_json(ALERTS_FILE, {})["globenewswire"]
+            assert _saved["consecutive_blocks"] == 0, _saved
+            assert _gnw_parse_time(_saved["last_success_at"]) == (
+                gnw_now + timedelta(hours=2, minutes=8)), _saved
+    finally:
+        ALERTS_FILE = _old_alerts_file
+        _gnw_reset_runtime({}, persist=False)
 
     # GlobeNewswire 원문 본문은 긁지 않는다(제목·요약만 사용).
     gnw_item = {
