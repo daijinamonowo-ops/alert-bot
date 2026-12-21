@@ -2108,15 +2108,20 @@ def _quick_strong_item(item, by_ticker, by_cik):
     return bool(find_tickers(base, by_ticker, by_cik))
 
 
-def sort_catalyst_entries(entries, by_ticker, by_cik):
+def sort_catalyst_entries(entries, by_ticker, by_cik, seen_ids=None):
     """(source, item) 목록을 처리 우선순위로 정렬한다.
 
-    제목·요약만으로 강한 촉매가 확정되는 항목을 먼저, 그다음 SEC 공시,
-    나머지는 뒤로 보내고 각 그룹 안에서는 최신순으로 처리한다.
+    이미 본 항목은 맨 뒤로 보내 새 항목 처리를 늦추지 않는다.
+    새 항목 중에서는 제목·요약만으로 강한 촉매가 확정되는 항목을 먼저,
+    그다음 SEC 공시, 나머지는 뒤로 보내고 각 그룹 안에서는 최신순이다.
     """
+    seen_ids = seen_ids or set()
     def key(entry):
         source, item = entry
-        if _quick_strong_item(item, by_ticker, by_cik):
+        item_id = str(item.get("id") or item.get("link") or item.get("title"))
+        if not item_id or item_id in seen_ids:
+            group = 3
+        elif _quick_strong_item(item, by_ticker, by_cik):
             group = 0
         elif str(source).startswith("SEC 공시"):
             group = 1
@@ -2184,6 +2189,66 @@ def send_two_stage_alert(dispatch, ticker, fast_builder, detail_builder,
         return True
     return dispatch(ticker, lambda number: detail_builder(), buttons,
                     detail_key, title, count_alert=False, allow_over_cap=True)
+
+
+
+# ============================================================
+# 제외 사유 퍼널 집계 (보도자료 + SEC 8-K/6-K 촉매 경로)
+# ============================================================
+FUNNEL_EXAMPLE_CAP = 3
+
+
+def _new_funnel():
+    return {
+        "checked": 0, "seen_skip": 0, "old_skip": 0, "new_items": 0,
+        "no_strong": 0, "general_only": 0, "no_ticker": 0,
+        "exchange_excluded": 0, "security_excluded": 0,
+        "price_excluded": 0, "duplicate_skip": 0, "alerts_sent": 0,
+        "age_5m": 0, "age_30m": 0, "age_old": 0, "age_unknown": 0,
+        "source_latest": {},
+        "strong_excluded_examples": [], "general_only_examples": [],
+    }
+
+
+def _funnel_example(funnel, kind, text):
+    examples = funnel[kind]
+    if len(examples) < FUNNEL_EXAMPLE_CAP and text not in examples:
+        examples.append(text)
+
+
+def _funnel_log_lines(funnel):
+    """사이클당 퍼널 한 줄 + 대표 사례 최대 각 3줄을 만든다."""
+    lines = [
+        "확인 {checked}건 · 이미 본 항목 {seen_skip} · 오래된 항목 {old_skip} · "
+        "새 항목 {new_items} · 강한 촉매 없음 {no_strong}"
+        "(일반 촉매만 {general_only}) · 티커 확인 불가 {no_ticker} · "
+        "거래소 제외 {exchange_excluded} · 증권종류 제외 {security_excluded} · "
+        "가격 범위 제외 {price_excluded} · 중복 스킵 {duplicate_skip} · "
+        "알림 발송 {alerts_sent} "
+        "(보도자료·SEC 8-K/6-K만, 제외 건수는 티커 기준, "
+        "Form 4·13D·거래정지 제외)".format(**funnel)
+    ]
+    for text in funnel["strong_excluded_examples"]:
+        lines.append("강한 촉매 제외 예: " + text)
+    for text in funnel["general_only_examples"]:
+        lines.append("일반 촉매만 예: " + text)
+    lines.append(
+        "새 항목 경과: 5분 이내 {age_5m} · 30분 이내 {age_30m} · "
+        "그 이상 {age_old} · 시각 미확인 {age_unknown}".format(**funnel))
+    latest = funnel.get("source_latest") or {}
+    if latest:
+        now = datetime.now(timezone.utc)
+        parts = []
+        for source in sorted(latest):
+            dt = latest[source]
+            if dt is None:
+                parts.append(f"{source} 항목 없음/스킵")
+            else:
+                minutes = max(0, int((now - dt).total_seconds() // 60))
+                kst = dt.astimezone(ZoneInfo("Asia/Seoul")).strftime("%H:%M")
+                parts.append(f"{source} 최신 {kst} KST({minutes}분 전)")
+        lines.append("소스별 최신: " + " · ".join(parts))
+    return lines
 
 
 # ============================================================
@@ -7258,38 +7323,73 @@ def run_once(dry_run=False):
     # 피드는 병렬 수집하고, 제목·요약만으로 강한 촉매가 확정되는 항목부터
     # 최신순으로 처리해 새 뉴스가 먼저 나가게 한다.
     entries = []
+    funnel = _new_funnel()
     for (feed_url, source, _limit), items, error in fetch_feeds_parallel(
             PRESS_RELEASE_FEEDS + SEC_CATALYST_FEEDS):
         if error is not None:
             log("수집 실패", source, feed_url, repr(error))
+            funnel["source_latest"].setdefault(source, None)
             continue
         if source != "GlobeNewswire":
             log("수집 완료", source, len(items), "건")
+        stamps = [item.get("published_dt") for item in items
+                  if item.get("published_dt")]
+        if stamps:
+            newest = max(stamps)
+            prev = funnel["source_latest"].get(source)
+            if prev is None or newest > prev:
+                funnel["source_latest"][source] = newest
+        else:
+            funnel["source_latest"].setdefault(source, None)
         entries.extend((source, item) for item in items)
-    entries = sort_catalyst_entries(entries, by_ticker, by_cik)
+    entries = sort_catalyst_entries(entries, by_ticker, by_cik, seen_ids=set(seen))
     for source, item in entries:
         maybe_poll_commands()
         if stop:
             break
         total += 1
+        funnel["checked"] += 1
         item_id = str(item.get("id") or item.get("link") or item.get("title"))
         if not item_id or item_id in seen:
+            funnel["seen_skip"] += 1
             continue
         hkey = headline_key(item.get("title", ""))
         published_dt = item.get("published_dt")
         if cutoff and published_dt and published_dt < cutoff:
+            funnel["old_skip"] += 1
             seen[item_id] = datetime.now(timezone.utc).isoformat()
             continue
+        funnel["new_items"] += 1
+        if published_dt:
+            age_min = (datetime.now(timezone.utc) - published_dt).total_seconds() / 60
+            if age_min <= 5:
+                funnel["age_5m"] += 1
+            elif age_min <= 30:
+                funnel["age_30m"] += 1
+            else:
+                funnel["age_old"] += 1
+        else:
+            funnel["age_unknown"] += 1
         full_text = enrich_item(item, by_ticker, by_cik)
         all_matches = detect_catalysts(catalyst_text(item, full_text))
         matches = strong_matches(all_matches) if STRONG_ONLY else all_matches
         if not matches:
+            funnel["no_strong"] += 1
             general = ", ".join(m["label"] for m in all_matches[:3])
+            if all_matches:
+                funnel["general_only"] += 1
+                ex_tickers = find_tickers(
+                    full_text, by_ticker, by_cik, item.get("cik", ""))
+                _funnel_example(
+                    funnel, "general_only_examples",
+                    f"{ex_tickers[0] if ex_tickers else '티커 미확인'} · "
+                    f"{general} · {source} · {item['title'][:80]}")
             log("강한 촉매 없음", source, general or "감지 없음", item["title"][:120])
             seen[item_id] = datetime.now(timezone.utc).isoformat()
             continue
         tickers = find_tickers(full_text, by_ticker, by_cik, item.get("cik", ""))
         if not tickers:
+            funnel["no_ticker"] += 1
             log("티커 확인 불가", source, item["title"][:120])
             seen[item_id] = datetime.now(timezone.utc).isoformat()
             continue
@@ -7298,23 +7398,39 @@ def run_once(dry_run=False):
             info = by_ticker.get(ticker, {})
             exchange = info.get("exchange", "") or infer_exchange_from_text(ticker, full_text)
             if exchange.lower() not in ALLOWED_EXCHANGES:
+                funnel["exchange_excluded"] += 1
+                _funnel_example(
+                    funnel, "strong_excluded_examples",
+                    f"{ticker} · {matches[0]['label']} · 거래소 제외"
+                    f"({exchange or '거래소 확인 불가'})")
                 log("거래소 제외", ticker, exchange or "거래소 확인 불가", item["title"][:100])
                 continue
             if re.search(r"\b(warrants?|units?|rights?|preferred|depositary|notes?|debentures?)\b",
                          info.get("name", ""), re.I):
+                funnel["security_excluded"] += 1
+                _funnel_example(
+                    funnel, "strong_excluded_examples",
+                    f"{ticker} · {matches[0]['label']} · 증권종류 제외")
                 log("증권종류 제외", ticker, info.get("name", "")[:80])
                 continue
             dedupe_key = f"{item_id}|{ticker}"
             headline_dedupe = f"headline|{hkey}|{ticker}" if hkey else ""
             if dedupe_key in sent and dedupe_key + "|detail" in sent:
+                funnel["duplicate_skip"] += 1
                 continue
             if headline_dedupe and headline_dedupe in sent and dedupe_key not in sent:
                 # 다른 와이어로 이미 알린 같은 헤드라인이다.
+                funnel["duplicate_skip"] += 1
                 continue
             company = item.get("company") or info.get("name", "")
             already_fast = dedupe_key in sent
             market = get_alpaca_info(ticker, fast=True)
             if not already_fast and not is_price_allowed(market.get("price")):
+                funnel["price_excluded"] += 1
+                _funnel_example(
+                    funnel, "strong_excluded_examples",
+                    f"{ticker} · {matches[0]['label']} · 가격 범위 제외"
+                    f"(${market.get('price')})")
                 log("가격 범위 제외", ticker, market["price"],
                     f"${MIN_PRICE:.2f} 이상 ${MAX_PRICE:.2f} 미만 아님", item["title"][:100])
                 continue
@@ -7355,6 +7471,7 @@ def run_once(dry_run=False):
                     0, t, c, item, detail_matches, {}, full_market, ex,
                     detail_text, cik=ck, detail=True, cross=detail_cross)
 
+            was_sent_before = dedupe_key in sent
             ok = send_two_stage_alert(
                 dispatch, ticker,
                 lambda number, t=ticker, c=company, m=market, ex=exchange,
@@ -7365,6 +7482,8 @@ def run_once(dry_run=False):
                 buttons_for(ticker, item.get("link", "")),
                 dedupe_key, headline_dedupe, sent, item["title"],
             )
+            if dedupe_key in sent and not was_sent_before:
+                funnel["alerts_sent"] += 1
             if dedupe_key in sent:
                 watchlist[ticker] = {
                     "company": company, "exchange": exchange,
@@ -7382,6 +7501,9 @@ def run_once(dry_run=False):
         if item_fully_processed and not dry_run:
             seen[item_id] = datetime.now(timezone.utc).isoformat()
             persist()
+
+    for funnel_line in _funnel_log_lines(funnel):
+        log("제외 사유 집계", funnel_line)
 
     maybe_poll_commands()
     # ---- 내부자 공개시장 매수(Form 4) ----
@@ -7898,6 +8020,47 @@ def self_test():
     assert send_two_stage_alert(
         fake_dispatch, "ABCD", lambda n: "fast", lambda: "detail",
         [], "item2|ABCD", "headline|abcd results|ABCD", two_sent, "t")
+
+    # 제외 사유 퍼널: 카운터와 대표 사례 상한, 최신순/이미 본 항목 후순위.
+    funnel = _new_funnel()
+    funnel.update({"checked": 685, "seen_skip": 600, "old_skip": 10,
+                   "new_items": 75, "no_strong": 70, "general_only": 25,
+                   "no_ticker": 2, "exchange_excluded": 1,
+                   "price_excluded": 2, "alerts_sent": 0,
+                   "age_5m": 3, "age_30m": 12, "age_old": 60})
+    funnel["source_latest"] = {
+        "PR Newswire": datetime.now(timezone.utc) - timedelta(minutes=7),
+        "GlobeNewswire": None,
+    }
+    for i in range(5):
+        _funnel_example(funnel, "strong_excluded_examples",
+                        f"T{i} · 촉매 · 가격 범위 제외($9.99)")
+    assert len(funnel["strong_excluded_examples"]) == FUNNEL_EXAMPLE_CAP
+    funnel_lines = _funnel_log_lines(funnel)
+    assert "확인 685건" in funnel_lines[0]
+    assert "이미 본 항목 600" in funnel_lines[0]
+    assert "일반 촉매만 25" in funnel_lines[0]
+    assert "Form 4·13D·거래정지 제외" in funnel_lines[0]
+    assert any("새 항목 경과: 5분 이내 3" in line for line in funnel_lines)
+    assert any("PR Newswire 최신" in line and "분 전" in line
+               for line in funnel_lines)
+    assert any("GlobeNewswire 항목 없음/스킵" in line for line in funnel_lines)
+    assert sum("강한 촉매 제외 예:" in line for line in funnel_lines) == 3
+
+    now_dt = datetime.now(timezone.utc)
+    sort_entries = [
+        ("PR Newswire", {"id": "seen-new", "title": "old seen",
+                         "description": "", "published_dt": now_dt}),
+        ("PR Newswire", {"id": "new-old", "title": "older new",
+                         "description": "",
+                         "published_dt": now_dt - timedelta(hours=2)}),
+        ("PR Newswire", {"id": "new-new", "title": "newer new",
+                         "description": "",
+                         "published_dt": now_dt - timedelta(minutes=1)}),
+    ]
+    sorted_ids = [item["id"] for _src, item in sort_catalyst_entries(
+        sort_entries, {}, {}, seen_ids={"seen-new"})]
+    assert sorted_ids == ["new-new", "new-old", "seen-new"], sorted_ids
 
     # 병렬 수집: 결과 순서와 실패 구분이 순차 수집과 같다.
     _source_reset_runtime({}, persist=False)
