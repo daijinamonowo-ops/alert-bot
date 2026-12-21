@@ -2,7 +2,7 @@
  "accumulation_alerts": {
   "ATER": "2026-12-18"
  },
- "accumulation_last_scan": "2026-12-21T05:06:57.873709+00:00",
+ "accumulation_last_scan": "2026-12-21T05:11:38.850934+00:00",
  "commands_pinned_v1": true,
  "counter": 146,
  "globenewswire": {
@@ -10,16 +10,16 @@
   "cooldown_until": "2026-12-21T04:02:32.351483+00:00",
   "feeds": {
    "https://www.globenewswire.com/RssFeed/orgclass/1/feedTitle/GlobeNewswire%20-%20News%20About%20Public%20Companies": {
-    "last_attempt_at": "2026-12-21T05:04:39.863156+00:00"
+    "last_attempt_at": "2026-12-21T05:09:20.152865+00:00"
    },
    "https://www.globenewswire.com/RssFeed/subjectcode/13/feedTitle/GlobeNewswire%20-%20Earnings": {
-    "last_attempt_at": "2026-12-21T05:07:47.522489+00:00"
+    "last_attempt_at": "2026-12-21T05:09:20.281524+00:00"
    },
    "https://www.globenewswire.com/RssFeed/subjectcode/27/feedTitle/GlobeNewswire%20-%20Mergers%20and%20Acquisitions": {
-    "last_attempt_at": "2026-12-21T05:07:47.577754+00:00"
+    "last_attempt_at": "2026-12-21T05:09:20.319538+00:00"
    }
   },
-  "last_attempt_at": "2026-12-21T05:07:47.577754+00:00",
+  "last_attempt_at": "2026-12-21T05:09:20.319538+00:00",
   "last_status": "http_403"
  },
  "halts": {
