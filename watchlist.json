@@ -13,6 +13,17 @@
     "source": "SEC 공시",
     "title": "8-K - Acumen Pharmaceuticals, Inc. (0001576885) (Filer)"
   },
+  "ACIU": {
+    "added_at": "2026-12-21T12:06:37.173707+00:00",
+    "catalysts": [
+      "Fast Track 지정"
+    ],
+    "company": "AC Immune SA",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1651625/000165162526000029/0001651625-26-000029-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - AC Immune SA (0001651625) (Filer)"
+  },
   "AHR": {
     "added_at": "2026-12-18T22:18:50.804792+00:00",
     "catalysts": [
@@ -171,6 +182,20 @@
     "source": "SEC 공시",
     "title": "8-K - byNordic Acquisition Corp (0001801417) (Filer)"
   },
+  "CANF": {
+    "added_at": "2026-12-21T12:05:55.726074+00:00",
+    "catalysts": [
+      "Fast Track 지정",
+      "Orphan Drug 지정",
+      "독점 라이선스·글로벌 권리 계약",
+      "상장폐지 결정 철회·상장 유지"
+    ],
+    "company": "Can-Fite BioPharma Ltd.",
+    "exchange": "NYSE",
+    "link": "https://www.sec.gov/Archives/edgar/data/1536196/000121390026131116/0001213900-26-131116-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - Can-Fite BioPharma Ltd. (0001536196) (Filer)"
+  },
   "CAPS": {
     "added_at": "2026-12-18T22:16:03.260926+00:00",
     "catalysts": [
@@ -249,6 +274,17 @@
     "source": "SEC 공시",
     "title": "8-K - Dare Bioscience, Inc. (0001401914) (Filer)"
   },
+  "DH": {
+    "added_at": "2026-12-21T12:03:05.802495+00:00",
+    "catalysts": [
+      "인수·합병 확정 발표"
+    ],
+    "company": "Definitive Healthcare Corp.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1861795/000119312526503982/0001193125-26-503982-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Definitive Healthcare Corp. (0001861795) (Filer)"
+  },
   "DIA": {
     "bad": [],
     "good": [
@@ -315,6 +351,17 @@
     "link": "https://www.sec.gov/Archives/edgar/data/1404281/000119312526503799/0001193125-26-503799-index.htm",
     "source": "SEC 공시 (8-K)",
     "title": "8-K - Eledon Pharmaceuticals, Inc. (0001404281) (Filer)"
+  },
+  "EVAX": {
+    "added_at": "2026-12-21T12:06:17.271578+00:00",
+    "catalysts": [
+      "독점 라이선스·글로벌 권리 계약"
+    ],
+    "company": "Evaxion A/S",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1828253/000117184326008189/0001171843-26-008189-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - Evaxion A/S (0001828253) (Filer)"
   },
   "FGC": {
     "added_at": "2026-12-18T22:16:25.092700+00:00",
