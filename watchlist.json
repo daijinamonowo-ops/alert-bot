@@ -431,6 +431,17 @@
     "source": "SEC 공시",
     "title": "8-K - FG Communities Holdings Inc. (0001591890) (Filer)"
   },
+  "FGL": {
+    "added_at": "2026-12-21T16:49:58.929249+00:00",
+    "catalysts": [
+      "FDA 승인·허가"
+    ],
+    "company": "Founder Group Ltd",
+    "exchange": "Nasdaq",
+    "link": "https://www.prnewswire.com/news-releases/ro-launches-novos-glemway-nationwide-on-day-one-at-the-best-available-cash-price-302972958.html",
+    "source": "PR Newswire",
+    "title": "Ro Launches Novo's Glemway® Nationwide on Day One at the Best Available Cash Price"
+  },
   "FULC": {
     "added_at": "2026-12-18T22:16:42.261788+00:00",
     "catalysts": [
