@@ -2364,6 +2364,7 @@ def _new_funnel():
         "no_strong": 0, "general_only": 0, "no_ticker": 0,
         "exchange_excluded": 0, "security_excluded": 0,
         "price_excluded": 0, "duplicate_skip": 0, "alerts_sent": 0,
+        "verify_excluded": 0,
         "age_5m": 0, "age_30m": 0, "age_old": 0, "age_unknown": 0,
         "source_latest": {},
         "strong_excluded_examples": [], "general_only_examples": [],
@@ -2383,7 +2384,7 @@ def _funnel_log_lines(funnel):
         "새 항목 {new_items} · 강한 촉매 없음 {no_strong}"
         "(일반 촉매만 {general_only}) · 티커 확인 불가 {no_ticker} · "
         "거래소 제외 {exchange_excluded} · 증권종류 제외 {security_excluded} · "
-        "가격 범위 제외 {price_excluded} · 중복 스킵 {duplicate_skip} · "
+        "가격 범위 제외 {price_excluded} · 원문 검증 제외 {verify_excluded} · 중복 스킵 {duplicate_skip} · "
         "알림 발송 {alerts_sent} "
         "(보도자료·SEC 8-K/6-K만, 제외 건수는 티커 기준, "
         "Form 4·13D·거래정지 제외)".format(**funnel)
@@ -2485,10 +2486,6 @@ def fetch_sec_filing_body(item, max_docs=6, timeout=30):
 def fetch_pr_body(item):
     if not item.get("link"):
         return ""
-    # GlobeNewswire 원문 본문까지 긁으면 요청이 크게 늘어나므로,
-    # 차단 방지를 위해 제목·요약만 사용한다.
-    if _is_globenewswire(item.get("link", ""), item.get("source", "")):
-        return ""
     return clean_text(fetch_text(item["link"], timeout=30))[:300_000]
 
 
@@ -2514,6 +2511,100 @@ def catalyst_text(item, full_text):
     return base_text + "\n" + "\n\n".join(selected)
 
 
+def _body_only_text(item):
+    """제목·요약을 뺀 원문 본문만 돌려준다. SEC는 EX-99/8-K/6-K 구간만."""
+    body = item.get("body", "") or ""
+    if not item.get("source", "").startswith("SEC 공시"):
+        return body
+    sections = re.split(r"\n(?=\[[^\]]+\]\n)", body)
+    selected = []
+    for section in sections:
+        header_match = re.match(r"\[([^\]]+)\]", section)
+        header = header_match.group(1).upper() if header_match else ""
+        if header.startswith("EX-99") or header in ("8-K", "6-K"):
+            selected.append(re.sub(r"^\[[^\]]+\]\n", "", section))
+    return "\n\n".join(selected) if selected else body
+
+
+_GATE_COMPLETION = re.compile(
+    r"\b(announced|announces|granted|received|obtained|awarded|entered into|"
+    r"executed|signed|completed|closed|approved|regained|resumed|resumes|"
+    r"lifted|withdrawn|rescinded|met|achieved|secured|won|agreed|effective|"
+    r"positive|record|profitable|has been|have been|was|were|is now|"
+    r"will resume|resumption|relisted|uplisted)\b", re.I)
+
+
+def _evidence_subject_ok(evidence, item, company="", ticker=""):
+    """근거 문장의 주어가 해당 회사인지 본다. SEC 공시는 제출 회사가 주어다."""
+    if item.get("source", "").startswith("SEC 공시"):
+        return True
+    ev = (evidence or "").lower()
+    if re.search(r"\b(the company|its|we|our)\b", ev):
+        return True
+    if ticker and re.search(r"\b" + re.escape(ticker.lower()) + r"\b", ev):
+        return True
+    name = normalize_company(company or item.get("company", ""))
+    words = [w.lower() for w in name.split() if len(w) >= 3]
+    if words and words[0] in ev:
+        return True
+    # 보도자료 본문 앞부분에 발행 회사 티커·이름이 명시돼 있으면 주어로 본다.
+    head = (item.get("body", "") or "")[:2500].upper()
+    if ticker and re.search(
+            r"(?:NASDAQ|NYSE(?:\s+AMERICAN)?|AMEX)\s*:\s*\$?"
+            + re.escape(ticker.upper()) + r"\b", head):
+        return True
+    if name and name in normalize_company(head):
+        return True
+    return False
+
+
+def verify_strong_catalyst(item, company="", ticker="", now=None):
+    """강한 촉매 알림 전 원문 검증 게이트.
+
+    (통과 여부, 제외 사유, 본문에서 확인된 강한 촉매 목록)을 돌려준다.
+    본문을 실제로 읽었고, 발표일시가 미국 동부 기준 당일이며, 본문 안에
+    주어·완료 동사가 확인되는 근거 문장이 있을 때만 통과한다.
+    """
+    now = now or datetime.now(timezone.utc)
+    if item.get("_body_fetch_failed"):
+        return False, "원문 본문 수집 실패", []
+    body = _body_only_text(item)
+    if len((body or "").strip()) < 120:
+        return False, "원문 본문 없음(제목·요약만 있음)", []
+    published_dt = item.get("published_dt") or parse_datetime(
+        item.get("published", ""))
+    if not published_dt:
+        return False, "발표일시 파싱 실패", []
+    eastern = ZoneInfo("America/New_York")
+    if published_dt.astimezone(eastern).date() != now.astimezone(eastern).date():
+        return False, "발표일시가 미국 동부 기준 당일이 아님", []
+    if published_dt > now + timedelta(hours=1):
+        return False, "발표일시가 미래 시각", []
+    item["_verified_published_dt"] = published_dt
+    item["_time_source"] = (
+        "SEC 접수 시각" if item.get("source", "").startswith("SEC 공시")
+        else "보도자료 발표 시각")
+    verified = []
+    for match in strong_matches(detect_catalysts(body)):
+        evidence = match.get("evidence", "")
+        if not evidence:
+            continue
+        if _CONDITIONAL_PHRASE.search(evidence) and not _COMPLETION_VERB.search(evidence):
+            continue
+        if re.search(r"\bno assurance\b", evidence, re.I):
+            continue
+        if not _GATE_COMPLETION.search(evidence):
+            continue
+        if not _evidence_subject_ok(evidence, item, company, ticker):
+            continue
+        verified.append(match)
+    if not verified:
+        return False, "본문에서 주어·완료 동사가 확인되는 촉매 근거 문장 없음", []
+    item["_verified_labels"] = [m["label"] for m in verified]
+    return True, "", verified
+
+
+
 def _sec_body_stale(item, full_text):
     """SEC 본문 서명 날짜가 당일(ET)보다 2일 이상 옛날이면 True."""
     if not item.get("source", "").startswith("SEC 공시"):
@@ -2534,29 +2625,32 @@ def _sec_body_stale(item, full_text):
 
 
 def enrich_item(item, by_ticker, by_cik):
-    """제목·요약만으로 부족하면 원문 본문까지 읽는다. SEC는 항상 본문을 읽는다.
+    """원문 본문을 실제로 가져온다. 제목·요약만으로 강한 촉매를 확정하지 않는다.
 
-    원문 수집이 실패하면 item["_body_fetch_failed"]를 세워, 호출 쪽이
-    '강한 촉매 없음'으로 확정해 버리지 않고 재시도를 예약할 수 있게 한다.
-    제목·요약만으로 이미 강한 촉매와 티커가 잡힌 항목은 원문을 읽지
-    않으므로 이 표시의 영향을 받지 않는다.
+    GlobeNewswire는 차단 방지를 위해 제목·요약에서 강한 촉매 후보가
+    잡힌 항목만 원문을 읽는다. 원문 수집이 실패하면
+    item["_body_fetch_failed"]를 세워 재시도를 예약할 수 있게 한다.
     """
     base_text = f"{item['title']}\n{item['description']}"
     item["_body_fetch_failed"] = False
+    if item.get("body"):
+        return f"{base_text}\n{item.get('body', '')}"
     if item["source"].startswith("SEC 공시"):
         try:
             item["body"] = fetch_sec_filing_body(item)
         except Exception as e:
             item["_body_fetch_failed"] = True
             log("수집 실패", "SEC 공시 본문", item.get("link", ""), repr(e))
-    elif not find_tickers(base_text, by_ticker, by_cik, item.get("cik", "")) or not strong_matches(detect_catalysts(base_text)):
+    elif _is_globenewswire(item.get("link", ""), item.get("source", "")) \
+            and not strong_matches(detect_catalysts(base_text)):
+        item["body"] = ""
+    else:
         try:
             item["body"] = fetch_pr_body(item)
         except Exception as e:
             item["_body_fetch_failed"] = True
             log("수집 실패", "뉴스 원문", item.get("link", ""), repr(e))
     return f"{base_text}\n{item.get('body', '')}"
-
 
 # 원문 수집 실패 항목 재시도: 제목·요약만으로 판정이 안 선 항목을
 # '강한 촉매 없음'으로 확정해 seen에 넣으면 원문에만 촉매·티커가 있는
@@ -3327,13 +3421,18 @@ def toss_stock_url(ticker):
 
 
 def _published_time_lines(item):
-    published_dt = item.get("published_dt") or parse_datetime(item.get("published", ""))
+    published_dt = (item.get("_verified_published_dt")
+                    or item.get("published_dt")
+                    or parse_datetime(item.get("published", "")))
     if not published_dt:
         return ["발표 시각: 확인 불가"]
     kst = published_dt.astimezone(ZoneInfo("Asia/Seoul"))
     eastern = published_dt.astimezone(ZoneInfo("America/New_York"))
+    time_source = item.get("_time_source") or (
+        "SEC 접수 시각" if str(item.get("source", "")).startswith("SEC 공시")
+        else "보도자료 발표 시각")
     return [
-        f"발표 시각: {kst:%Y-%m-%d %H:%M} 한국시간",
+        f"발표 시각: {kst:%Y-%m-%d %H:%M} 한국시간 ({time_source} 기준)",
         f"미국 동부시간: {eastern:%Y-%m-%d %H:%M}",
     ]
 
@@ -3373,6 +3472,7 @@ def format_fast_alert(number, ticker, company, item, matches, market,
             explanation = CATALYST_EXPLANATIONS.get(match["label"])
             if explanation:
                 lines.append(f"  이유: {esc(explanation)}")
+        lines.append("  원문 확인: 본문 내용과 발표일시를 확인했어요.")
     if market.get("change_pct") is not None:
         sign = "+" if market["change_pct"] >= 0 else ""
         lines.append(f"• 전일 대비 {sign}{market['change_pct']:.1f}%")
@@ -3435,6 +3535,7 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
             lines.append(f"• 원문 제목: {esc(str(item['title'])[:220])}")
         for key_number in extract_key_numbers(full_text)[:4]:
             lines.append(f"• 핵심 숫자: {esc(key_number)}")
+        lines.append("• 원문 확인: 본문에서 촉매 근거와 발표일시를 확인했어요.")
         lines.append("• 왜 강한가: 회사 가치를 바꿀 수 있는 확정 발표라, 거래량이 붙으면 급등할 수 있어요. 반대로 이미 오른 뒤면 추격은 위험해요.")
 
     volume = market.get("volume")
@@ -7778,6 +7879,30 @@ def run_once(dry_run=False):
             continue
         all_matches = detect_catalysts(catalyst_text(item, full_text))
         matches = strong_matches(all_matches) if STRONG_ONLY else all_matches
+        if matches and STRONG_ONLY:
+            # 원문 검증 게이트: 본문·발표일시·근거 문장이 확인될 때만 알린다.
+            gate_tickers = find_tickers(
+                full_text, by_ticker, by_cik, item.get("cik", ""))
+            gate_ticker = gate_tickers[0] if gate_tickers else ""
+            gate_company = (item.get("company")
+                            or by_ticker.get(gate_ticker, {}).get("name", ""))
+            verified_ok, verify_reason, verified_matches = \
+                verify_strong_catalyst(item, gate_company, gate_ticker)
+            if not verified_ok:
+                funnel["verify_excluded"] += 1
+                _funnel_example(
+                    funnel, "strong_excluded_examples",
+                    f"{gate_ticker or '티커 미확인'} · {matches[0]['label']} · "
+                    f"원문 검증 제외({verify_reason})")
+                log("원문 검증 제외", source, verify_reason,
+                    item["title"][:120])
+                if item.get("_body_fetch_failed") and hold_for_body_retry(
+                        item_id, source, item):
+                    continue
+                body_retry.pop(item_id, None)
+                seen[item_id] = datetime.now(timezone.utc).isoformat()
+                continue
+            matches = verified_matches
         if not matches:
             funnel["no_strong"] += 1
             general = ", ".join(m["label"] for m in all_matches[:3])
@@ -7855,23 +7980,9 @@ def run_once(dry_run=False):
                                ck=info.get("cik", ""), fast_market=market,
                                cross=cross):
                 # 상세 단계에서만 전체 시세·공매도·본문·과거 공시를 조회한다.
+                # 상세도 원문 검증을 통과한 본문·촉매만 쓴다.
                 detail_text = full_text
-                if not item.get("body") and not source.startswith("SEC 공시"):
-                    try:
-                        body = fetch_pr_body(item)
-                    except Exception as e:
-                        log("수집 실패", "뉴스 원문(상세)", item.get("link", ""), repr(e))
-                        body = ""
-                    if body:
-                        item["body"] = body
-                        detail_text = f"{full_text}\n{body}"
                 detail_matches = matches
-                if detail_text != full_text:
-                    found = detect_catalysts(catalyst_text(item, detail_text))
-                    if STRONG_ONLY:
-                        found = strong_matches(found)
-                    if found:
-                        detail_matches = found
                 full_market = get_alpaca_info(t)
                 if full_market.get("price") is None:
                     full_market["price"] = fast_market.get("price")
@@ -8482,15 +8593,76 @@ def self_test():
         ALERTS_FILE = _old_alerts_file
         _gnw_reset_runtime({}, persist=False)
 
-    # GlobeNewswire 원문 본문은 긁지 않는다(제목·요약만 사용).
+    # GlobeNewswire는 강한 촉매 후보가 아니면 원문을 긁지 않는다.
     gnw_item = {
         "title": "ABCD Update", "description": "General update.",
         "link": "https://www.globenewswire.com/news-release/example",
         "source": "GlobeNewswire", "cik": "", "body": "",
     }
-    assert fetch_pr_body(gnw_item) == ""
-    assert "body" not in gnw_item or gnw_item["body"] == ""
+    enrich_item(gnw_item, by_ticker, by_cik)
+    assert gnw_item["body"] == "" and not gnw_item["_body_fetch_failed"]
     _gnw_reset_runtime({}, persist=False)
+
+    # ---- 원문 검증 게이트: 본문·발표일시·근거 문장 전부 확인 ----
+    gate_now = datetime(2026, 12, 21, 15, 0, tzinfo=timezone.utc)  # 10:00 ET
+    gate_body = (
+        "ABCD Therapeutics (NASDAQ: ABCD) today announced that the FDA "
+        "approved its lead drug for commercial sale. The approval covers "
+        "adult patients, and the company expects to launch the product "
+        "with an initial order of $12 million under a supply agreement. "
+        "The company will provide additional details on its commercial "
+        "plans in the coming weeks and thanks its clinical investigators.")
+    def gate_item(**over):
+        base = {
+            "title": "ABCD Announces FDA Approval",
+            "description": "FDA approved the drug.",
+            "link": "https://example.com/abcd", "source": "PR Newswire",
+            "cik": "", "company": "ABCD Therapeutics Inc",
+            "published": "Mon, 21 Dec 2026 14:30:00 +0000",
+            "published_dt": datetime(2026, 12, 21, 14, 30,
+                                     tzinfo=timezone.utc),
+            "body": gate_body, "_body_fetch_failed": False,
+        }
+        base.update(over)
+        return base
+    ok, reason, verified = verify_strong_catalyst(
+        gate_item(), "ABCD Therapeutics Inc", "ABCD", now=gate_now)
+    assert ok and verified and verified[0]["label"] == "FDA 승인·허가", reason
+    # 본문 없음(제목·요약만) 제외
+    ok, reason, _ = verify_strong_catalyst(
+        gate_item(body=""), "ABCD Therapeutics Inc", "ABCD", now=gate_now)
+    assert not ok and "본문 없음" in reason, reason
+    # 본문 수집 실패 제외
+    ok, reason, _ = verify_strong_catalyst(
+        gate_item(_body_fetch_failed=True), "ABCD Therapeutics Inc",
+        "ABCD", now=gate_now)
+    assert not ok and "수집 실패" in reason, reason
+    # 발표일시 파싱 실패 제외
+    ok, reason, _ = verify_strong_catalyst(
+        gate_item(published="not-a-date", published_dt=None),
+        "ABCD Therapeutics Inc", "ABCD", now=gate_now)
+    assert not ok and "파싱 실패" in reason, reason
+    # 옛 날짜 제외
+    ok, reason, _ = verify_strong_catalyst(
+        gate_item(published_dt=datetime(2026, 12, 18, 14, 30,
+                                        tzinfo=timezone.utc)),
+        "ABCD Therapeutics Inc", "ABCD", now=gate_now)
+    assert not ok and "당일이 아님" in reason, reason
+    # 본문에 근거 문장이 없으면 제외(제목에만 촉매)
+    ok, reason, _ = verify_strong_catalyst(
+        gate_item(body=("The company provided a general corporate update "
+                        "and discussed its business operations, facilities, "
+                        "employees and plans for the coming year in detail "
+                        "without announcing any regulatory decision today.")),
+        "ABCD Therapeutics Inc", "ABCD", now=gate_now)
+    assert not ok and "근거 문장 없음" in reason, reason
+    # SEC 공시는 접수 시각 기준으로 표시
+    sec_item = gate_item(source="SEC 공시 (8-K)", cik="1234567",
+                         body="[EX-99.1]\n" + gate_body)
+    ok, reason, verified = verify_strong_catalyst(
+        sec_item, "ABCD Therapeutics Inc", "ABCD", now=gate_now)
+    assert ok and sec_item["_time_source"] == "SEC 접수 시각", reason
+    assert "SEC 접수 시각 기준" in "\n".join(_published_time_lines(sec_item))
 
     # ---- 속도 개선: 2단계 알림·병렬 수집·우선순위·교차 확인 ----
     fast_message = format_fast_alert(
