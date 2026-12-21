@@ -7441,8 +7441,9 @@ def run_once(dry_run=False):
             log("텔레그램 명령 처리 실패", repr(e))
 
     cutoff = None
-    if LOOKBACK_HOURS > 0:
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=LOOKBACK_HOURS)
+    # 당일(미국 동부) 나온 뉴스·공시만 본다.
+    _et_now = datetime.now(ZoneInfo("America/New_York"))
+    cutoff = _et_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
     total = sent_count = 0
     stop = False
 
