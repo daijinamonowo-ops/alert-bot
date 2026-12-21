@@ -2,7 +2,7 @@
  "accumulation_alerts": {
   "ATER": "2026-12-18"
  },
- "accumulation_last_scan": "2026-12-21T03:17:50.182801+00:00",
+ "accumulation_last_scan": "2026-12-21T03:22:02.943079+00:00",
  "commands_pinned_v1": true,
  "counter": 146,
  "globenewswire": {
@@ -317,6 +317,7 @@
   "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|S": "2026-12-18T22:18:06.007519+00:00",
   "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|U": "2026-12-18T22:18:06.943799+00:00"
  },
+ "source_cooldowns": {},
  "surge_alerts": {
   "BGLC": {
    "at": "2026-12-21T01:56:27.766346+00:00",
@@ -325,5 +326,5 @@
   }
  },
  "surge_last_scan": "2026-12-21T01:58:53.615794+00:00",
- "telegram_offset": 431057591
+ "telegram_offset": 431057592
 }
