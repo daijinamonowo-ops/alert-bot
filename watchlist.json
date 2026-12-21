@@ -294,6 +294,17 @@
     "source": "SEC 공시",
     "title": "8-K - Franklin BSP Real Estate Debt, Inc. (0002035428) (Filer)"
   },
+  "ELDN": {
+    "added_at": "2026-12-21T11:20:05.115245+00:00",
+    "catalysts": [
+      "재상장·상위 거래소 이전"
+    ],
+    "company": "Eledon Pharmaceuticals, Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1404281/000119312526503799/0001193125-26-503799-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Eledon Pharmaceuticals, Inc. (0001404281) (Filer)"
+  },
   "FGC": {
     "added_at": "2026-12-18T22:16:25.092700+00:00",
     "catalysts": [

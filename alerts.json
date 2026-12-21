@@ -2,7 +2,7 @@
   "accumulation_alerts": {
     "ATER": "2026-12-18"
   },
-  "accumulation_last_scan": "2026-12-21T11:14:55.469903+00:00",
+  "accumulation_last_scan": "2026-12-21T11:19:30.089386+00:00",
   "body_retry": {
     "20261216533325en": {
       "attempts": 1,
@@ -80,9 +80,9 @@
       "updated": "2026-12-21T10:52:32.755389+00:00"
     },
     "20261221575200en": {
-      "attempts": 2,
-      "next_retry": "2026-12-21T11:18:45.583887+00:00",
-      "updated": "2026-12-21T10:48:45.583887+00:00"
+      "attempts": 3,
+      "next_retry": "2026-12-21T11:50:07.015591+00:00",
+      "updated": "2026-12-21T11:20:07.015591+00:00"
     },
     "20261221625278en": {
       "attempts": 3,
@@ -100,9 +100,9 @@
       "updated": "2026-12-21T11:08:14.450279+00:00"
     },
     "20261221824062en": {
-      "attempts": 1,
-      "next_retry": "2026-12-21T11:16:27.566802+00:00",
-      "updated": "2026-12-21T10:46:27.566802+00:00"
+      "attempts": 2,
+      "next_retry": "2026-12-21T11:46:44.200865+00:00",
+      "updated": "2026-12-21T11:16:44.200865+00:00"
     },
     "20261221832768en": {
       "attempts": 1,
@@ -116,7 +116,7 @@
     }
   },
   "commands_pinned_v1": true,
-  "counter": 148,
+  "counter": 150,
   "globenewswire": {
     "consecutive_blocks": 3,
     "cooldown_until": "2026-12-21T14:52:31.676471+00:00",
@@ -290,6 +290,7 @@
   "sent": {
     "form4|urn:tag:sec.gov,2008:accession-number=0001104659-26-139213|FSCO": "2026-12-18T22:39:54.777785+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001193125-26-503587|API": "2026-12-19T02:06:07.009435+00:00",
+    "form4|urn:tag:sec.gov,2008:accession-number=0001193125-26-503770|YSG": "2026-12-21T11:15:51.565399+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001213900-26-131091|XTIA": "2026-12-21T11:05:32.777182+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001510281-26-000558|TCPC": "2026-12-19T00:58:08.062699+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001865200-26-000116|ANGX": "2026-12-18T23:12:24.601997+00:00",
@@ -309,6 +310,7 @@
     "halt|WFF|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:14.261753+00:00",
     "halt|ZDGE|M|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:08.115497+00:00",
     "halt|ZJYL|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:05.325857+00:00",
+    "headline|8 k eledon pharmaceuticals inc 0001404281 filer|ELDN": "2026-12-21T11:19:50.386098+00:00",
     "headline|hepsiburada announces intent to delist american depositary shares from nasdaq and deregister with the sec|HEPS": "2026-12-19T00:47:44.104927+00:00",
     "headline|iht fiscal first three quarter revenues and pre depreciation income jump|IHT": "2026-12-19T00:47:36.501059+00:00",
     "headline|loop industries welcomes canada india trade milestone highlights us 146 million investment in gujarat|LOOP": "2026-12-21T10:04:07.140523+00:00",
@@ -381,6 +383,8 @@
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-503413|FULC": "2026-12-18T22:16:42.261773+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-503413|SLTE": "2026-12-18T22:16:41.225422+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-503428|DRTTF": "2026-12-18T22:16:15.115879+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503799|ELDN": "2026-12-21T11:19:50.386098+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503799|ELDN|detail": "2026-12-21T11:20:04.712290+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001206774-26-000645|TRNS": "2026-12-18T22:18:11.514123+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-130668|MNY": "2026-12-18T22:29:57.259231+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-130690|TKLF": "2026-12-18T22:29:39.836751+00:00",
