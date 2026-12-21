@@ -2,7 +2,7 @@
   "accumulation_alerts": {
     "ATER": "2026-12-18"
   },
-  "accumulation_last_scan": "2026-12-21T13:25:35.782797+00:00",
+  "accumulation_last_scan": "2026-12-21T13:29:55.737550+00:00",
   "body_retry": {
     "20261217352359en": {
       "attempts": 3,
@@ -135,9 +135,9 @@
       "updated": "2026-12-21T13:20:42.166355+00:00"
     },
     "20261221319896en": {
-      "attempts": 1,
-      "next_retry": "2026-12-21T13:27:38.028990+00:00",
-      "updated": "2026-12-21T12:57:38.028990+00:00"
+      "attempts": 2,
+      "next_retry": "2026-12-21T13:58:11.631491+00:00",
+      "updated": "2026-12-21T13:28:11.631491+00:00"
     },
     "20261221320072en": {
       "attempts": 2,
@@ -169,11 +169,6 @@
       "next_retry": "2026-12-21T13:50:42.120865+00:00",
       "updated": "2026-12-21T13:20:42.120865+00:00"
     },
-    "20261221470029en": {
-      "attempts": 3,
-      "next_retry": "2026-12-21T13:28:13.720703+00:00",
-      "updated": "2026-12-21T12:58:13.720703+00:00"
-    },
     "20261221474685en": {
       "attempts": 1,
       "next_retry": "2026-12-21T13:37:16.156055+00:00",
@@ -194,30 +189,20 @@
       "next_retry": "2026-12-21T13:46:40.872884+00:00",
       "updated": "2026-12-21T13:16:40.872884+00:00"
     },
-    "20261221610784en": {
-      "attempts": 3,
-      "next_retry": "2026-12-21T13:28:13.531846+00:00",
-      "updated": "2026-12-21T12:58:13.531846+00:00"
-    },
     "20261221616289en": {
       "attempts": 1,
       "next_retry": "2026-12-21T13:37:16.360643+00:00",
       "updated": "2026-12-21T13:07:16.360643+00:00"
     },
     "20261221629293en": {
-      "attempts": 1,
-      "next_retry": "2026-12-21T13:27:37.952114+00:00",
-      "updated": "2026-12-21T12:57:37.952114+00:00"
+      "attempts": 2,
+      "next_retry": "2026-12-21T13:58:11.564599+00:00",
+      "updated": "2026-12-21T13:28:11.564599+00:00"
     },
     "20261221637139en": {
       "attempts": 3,
       "next_retry": "2026-12-21T13:35:27.908766+00:00",
       "updated": "2026-12-21T13:05:27.908766+00:00"
-    },
-    "20261221641237en": {
-      "attempts": 3,
-      "next_retry": "2026-12-21T13:28:13.574170+00:00",
-      "updated": "2026-12-21T12:58:13.574170+00:00"
     },
     "20261221674247en": {
       "attempts": 3,
@@ -228,11 +213,6 @@
       "attempts": 3,
       "next_retry": "2026-12-21T13:33:28.095311+00:00",
       "updated": "2026-12-21T13:03:28.095311+00:00"
-    },
-    "20261221797655en": {
-      "attempts": 3,
-      "next_retry": "2026-12-21T13:28:13.786598+00:00",
-      "updated": "2026-12-21T12:58:13.786598+00:00"
     },
     "20261221810952en": {
       "attempts": 1,
@@ -306,7 +286,7 @@
     }
   },
   "commands_pinned_v1": true,
-  "counter": 161,
+  "counter": 163,
   "globenewswire": {
     "consecutive_blocks": 3,
     "cooldown_until": "2026-12-21T14:52:31.676471+00:00",
@@ -506,10 +486,12 @@
     "headline|6 k evaxion a s 0001828253 filer|EVAX": "2026-12-21T12:05:57.319170+00:00",
     "headline|6 k lion group holding ltd 0001806524 filer|LGHL": "2026-12-21T13:02:34.428767+00:00",
     "headline|6 k new found gold corp 0001840616 filer|NFGC": "2026-12-21T12:00:16.992695+00:00",
+    "headline|6 k obook holdings inc 0002025416 filer|OWLS": "2026-12-21T13:30:14.808591+00:00",
     "headline|8 k aleanna inc 0001845123 filer|ANNA": "2026-12-21T11:24:40.805647+00:00",
     "headline|8 k asp isotopes inc 0001921865 filer|ASPI": "2026-12-21T13:08:01.982415+00:00",
     "headline|8 k definitive healthcare corp 0001861795 filer|DH": "2026-12-21T12:02:48.254694+00:00",
     "headline|8 k eledon pharmaceuticals inc 0001404281 filer|ELDN": "2026-12-21T11:19:50.386098+00:00",
+    "headline|alzamend neuro announces full data from massachusetts general hospital brain imaging study al001 bioequivalent to lithium carbonate in the blood with favorable trends in brain lithium delivery|ALZN": "2026-12-21T13:28:58.998515+00:00",
     "headline|hepsiburada announces intent to delist american depositary shares from nasdaq and deregister with the sec|HEPS": "2026-12-19T00:47:44.104927+00:00",
     "headline|iht fiscal first three quarter revenues and pre depreciation income jump|IHT": "2026-12-19T00:47:36.501059+00:00",
     "headline|loop industries welcomes canada india trade milestone highlights us 146 million investment in gujarat|LOOP": "2026-12-21T10:04:07.140523+00:00",
@@ -532,6 +514,8 @@
     "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRF": "2026-12-18T22:16:00.073975+00:00",
     "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRK": "2026-12-18T22:15:59.021327+00:00",
     "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|ULCC": "2026-12-18T22:15:58.038502+00:00",
+    "https://www.prnewswire.com/news-releases/alzamend-neuro-announces-full-data-from-massachusetts-general-hospital-brain-imaging-study-al001-bioequivalent-to-lithium-carbonate-in-the-blood-with-favorable-trends-in-brain-lithium-delivery-302972775.html|ALZN": "2026-12-21T13:28:58.998515+00:00",
+    "https://www.prnewswire.com/news-releases/alzamend-neuro-announces-full-data-from-massachusetts-general-hospital-brain-imaging-study-al001-bioequivalent-to-lithium-carbonate-in-the-blood-with-favorable-trends-in-brain-lithium-delivery-302972775.html|ALZN|detail": "2026-12-21T13:29:09.002979+00:00",
     "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|NBHC": "2026-12-18T22:16:04.314286+00:00",
     "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|STRD": "2026-12-18T22:16:08.338963+00:00",
     "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|STRF": "2026-12-18T22:16:07.389960+00:00",
@@ -598,6 +582,8 @@
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-503982|DH|detail": "2026-12-21T12:03:05.397551+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-504395|ASPI": "2026-12-21T13:08:01.982415+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-504395|ASPI|detail": "2026-12-21T13:08:19.820776+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001193125-26-504412|OWLS": "2026-12-21T13:30:14.808591+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001193125-26-504412|OWLS|detail": "2026-12-21T13:30:26.051650+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001206774-26-000645|TRNS": "2026-12-18T22:18:11.514123+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-130668|MNY": "2026-12-18T22:29:57.259231+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-130690|TKLF": "2026-12-18T22:29:39.836751+00:00",

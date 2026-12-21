@@ -34,6 +34,17 @@
     "source": "SEC 공시",
     "title": "8-K - American Healthcare REIT, Inc. (0001632970) (Filer)"
   },
+  "ALZN": {
+    "added_at": "2026-12-21T13:29:09.407485+00:00",
+    "catalysts": [
+      "긍정적인 임상 결과"
+    ],
+    "company": "Alzamend Neuro, Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.prnewswire.com/news-releases/alzamend-neuro-announces-full-data-from-massachusetts-general-hospital-brain-imaging-study-al001-bioequivalent-to-lithium-carbonate-in-the-blood-with-favorable-trends-in-brain-lithium-delivery-302972775.html",
+    "source": "PR Newswire",
+    "title": "Alzamend Neuro Announces Full Data from Massachusetts General Hospital Brain Imaging Study: AL001 Bioequivalent to Lithium Carbonate in the Blood, with Favorable Trends in Brain Lithium Delivery"
+  },
   "AMBR": {
     "added_at": "2026-12-18T22:30:04.621688+00:00",
     "catalysts": [
@@ -751,6 +762,17 @@
     "link": "https://www.sec.gov/Archives/edgar/data/1023994/000121390026130985/0001213900-26-130985-index.htm",
     "source": "SEC 공시",
     "title": "8-K - OLENOX INDUSTRIES INC. (0001023994) (Filer)"
+  },
+  "OWLS": {
+    "added_at": "2026-12-21T13:30:26.456220+00:00",
+    "catalysts": [
+      "독점 라이선스·글로벌 권리 계약"
+    ],
+    "company": "OBOOK HOLDINGS INC.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/2025416/000119312526504412/0001193125-26-504412-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - OBOOK HOLDINGS INC. (0002025416) (Filer)"
   },
   "PLBY": {
     "added_at": "2026-12-18T22:27:53.772973+00:00",
