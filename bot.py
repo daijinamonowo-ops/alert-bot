@@ -1747,11 +1747,22 @@ def get_alpaca_info(ticker):
         log("수집 실패", "Alpaca snapshot", ticker, repr(e))
         info["note"] = "Alpaca 시세 조회 실패"
     try:
-        start = (datetime.now(timezone.utc) - timedelta(days=95)).strftime("%Y-%m-%d")
-        bars_data = _alpaca_get(
-            f"/v2/stocks/{symbol}/bars?timeframe=1Day&start={start}"
-            f"&limit=60&feed=iex&sort=desc"
-        )
+        # 과거 일봉 지표(OBV·CMF 등)는 전체시장 SIP로 계산한다(15분 지연 허용 범위).
+        end_dt = datetime.now(timezone.utc) - timedelta(minutes=16)
+        start = (end_dt - timedelta(days=95)).strftime("%Y-%m-%d")
+        try:
+            bars_data = _alpaca_get(
+                f"/v2/stocks/{symbol}/bars?timeframe=1Day&start={start}"
+                f"&end={end_dt.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+                f"&limit=60&feed=sip&sort=desc"
+            )
+            if not (bars_data.get("bars")):
+                raise ValueError("SIP bars empty")
+        except Exception:
+            bars_data = _alpaca_get(
+                f"/v2/stocks/{symbol}/bars?timeframe=1Day&start={start}"
+                f"&limit=60&feed=iex&sort=desc"
+            )
         bars = bars_data.get("bars") or []
         today = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
         # 지표 계산용 일봉은 오래된 것부터 정렬해 보관한다(오늘 봉은 스냅샷으로 대체).
@@ -1789,6 +1800,10 @@ def get_alpaca_info(ticker):
             f"&limit=30&feed=sip&sort=desc"
         )
         today_et = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+        for b in (sip_data.get("bars") or []):
+            if b.get("v") is not None and str(b.get("t", "")).startswith(today_et):
+                info["sip_volume"] = float(b["v"])
+                break
         sip_volumes = [
             float(b["v"]) for b in (sip_data.get("bars") or [])
             if b.get("v") is not None and not str(b.get("t", "")).startswith(today_et)
@@ -1797,7 +1812,11 @@ def get_alpaca_info(ticker):
             info["sip_avg_volume"] = sum(sip_volumes) / len(sip_volumes)
     except Exception as e:
         log("수집 실패", "Alpaca SIP 평균거래량", ticker, repr(e))
-    if info["volume"] is not None and info["avg_volume"]:
+    if info.get("sip_volume") is not None and info.get("sip_avg_volume"):
+        # 전체시장 거래량끼리 비교(15분 지연). IEX 오늘 거래량과 섞지 않는다.
+        info["ratio"] = float(info["sip_volume"]) / float(info["sip_avg_volume"])
+        info["volume"] = info["sip_volume"]
+    elif info["volume"] is not None and info["avg_volume"]:
         info["ratio"] = float(info["volume"]) / float(info["avg_volume"])
     if info["volume"] is not None and info["prev_volume"]:
         info["prev_ratio"] = float(info["volume"]) / float(info["prev_volume"])
@@ -2234,7 +2253,7 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
             prev_text += f" · 오늘은 어제 대비 {market['prev_ratio']:.2f}배"
         lines.append(prev_text)
     if ratio is not None:
-        lines.append(f"• RVOL {ratio:.2f}x (20일 평균 대비 거래량, IEX 기준)")
+        lines.append(f"• RVOL {ratio:.2f}x (20일 평균 대비 거래량, 전체시장 15분 지연)")
     if market.get("sip_avg_volume"):
         lines.append(f"• 전체시장 평균거래량(15분 지연) 약 {_fmt_num(market['sip_avg_volume'])}")
     if market.get("change_pct") is not None:
@@ -3463,7 +3482,7 @@ def build_report_messages(ticker, ctx):
             line += f" · 어제 대비 {market['prev_ratio']:.2f}배"
         first.append(line)
     if ind.get("rvol20") is not None:
-        first.append(f"• RVOL {ind['rvol20']:.2f}x (20일 평균 대비, IEX 기준)")
+        first.append(f"• RVOL {ind['rvol20']:.2f}x (20일 평균 대비, 전체시장 15분 지연)")
     if outstanding:
         first.append(f"• 발행주식수 약 {_fmt_shares(outstanding)}")
         if price:
@@ -3665,7 +3684,7 @@ def build_explain_message(ticker, ctx):
             prev += f" · 오늘은 어제 대비 {market['prev_ratio']:.2f}배"
         lines.append(prev)
     if market.get("ratio") is not None:
-        lines.append(f"• RVOL {market['ratio']:.2f}x (20일 평균 대비, IEX 기준)")
+        lines.append(f"• RVOL {market['ratio']:.2f}x (20일 평균 대비, 전체시장 15분 지연)")
     short = market.get("short") or {}
     outstanding = _shares_outstanding(full_text) if full_text else None
     if not outstanding:
@@ -4247,7 +4266,7 @@ ACCUM_LIST_MAX_SCORED = int(os.environ.get("ACCUM_LIST_MAX_SCORED", "15"))
 ACCUM_LIST_MAX_LOOKUPS = int(os.environ.get("ACCUM_LIST_MAX_LOOKUPS", "50"))
 ACCUM_LIST_TIME_LIMIT = float(os.environ.get("ACCUM_LIST_TIME_LIMIT", "90"))
 ACCUM_AUTO_THRESHOLD = float(os.environ.get("ACCUM_AUTO_THRESHOLD", "70"))
-ACCUM_AUTO_INTERVAL = float(os.environ.get("ACCUM_AUTO_INTERVAL", "600"))
+ACCUM_AUTO_INTERVAL = float(os.environ.get("ACCUM_AUTO_INTERVAL", "120"))
 ACCUM_WATCHLIST_MAX_AGE_DAYS = float(os.environ.get("ACCUM_WATCHLIST_MAX_AGE_DAYS", "14"))
 # 촉매는 매집 알림에 참고로 첨부하되 점수 반영은 작게 제한한다.
 ACCUM_CATALYST_MAX_POINTS = 2.0
