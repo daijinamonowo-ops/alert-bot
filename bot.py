@@ -158,7 +158,7 @@ CATALYST_RULES = [
     ("임상/FDA", "임상 4상 관련 발표", r"phase 4\b|phase iv\b", False),
     ("임상/FDA", "FDA 승인·허가", r"fda (approval|approved|clears|clearance|grants|authoriz)|approved by the (u\.?s\.? )?fda|510\(k\) clearance", True),
     ("임상/FDA", "FDA 신청 접수·심사", r"fda (accepts|accepted|acceptance)|nda (accepted|acceptance|submitted)|bla (accepted|acceptance|submitted)|pdufa", True),
-    ("임상/FDA", "Fast Track 지정", r"fast track designation|granted fast track", True),
+    ("임상/FDA", "Fast Track 지정", r"(granted|received|announces?|obtains?).{0,60}fast track|fast track designation (granted|received|for)", True),
     ("임상/FDA", "Breakthrough Therapy 지정", r"breakthrough therapy designation|granted breakthrough", True),
     ("임상/FDA", "Orphan Drug 지정", r"orphan drug designation|granted orphan", True),
     ("임상/FDA", "임상 개시·환자 등록", r"first patient (dosed|enrolled|treated)|enrollment (completed|complete)|patient enrollment|initiates? (a |the )?(phase|clinical)|commences? (a |the )?(phase|clinical)", False),
