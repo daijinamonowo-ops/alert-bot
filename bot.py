@@ -4612,26 +4612,46 @@ def build_report_messages(ticker, ctx):
             "• ATR 손절가를 계산할 수 없어 수량 예시를 만들 수 없어요. "
             "수량 계산식: (계좌금액 × 리스크%) ÷ (진입가 - 손절가)")
 
-    # 간결판: 핵심만 한 메시지로
+    # 읽기 편한 중간 길이: 핵심 + 근거 + 내 생각
     concise = []
-    concise.extend(first[:6])
-    concise += ["", f"📌 <b>결론 {esc(conclusion)}</b> · 매집 {accum['score']:.0f}점 · 급등 {surge['score']:.0f}점 · 가짜상승 {fake_score}점"]
+    concise.extend(first[:12])
+    verdict = {"회피": "지금은 사지 않는 게 좋겠어요", "주의": "조심해서 지켜보는 게 좋겠어요", "진입 가능": "조건이 갖춰져 볼 만해요"}.get(conclusion, conclusion)
+    concise += ["", "📌 <b>한눈에</b>",
+                f"• 판단: <b>{esc(verdict)}</b>",
+                f"• 매집 점수: {accum['score']:.0f}점 (높을수록 급등 전 모이는 모습)",
+                f"• 급등 점수: {surge['score']:.0f}점 (지금 오르는 힘)",
+                f"• 가짜 상승 가능성: {fake_score}점 (낮을수록 좋음)"]
     if accum_reasons:
-        concise += ["", "🕵️ <b>왜 보는지</b>"]
-        concise.extend(f"• {esc(r)}" for r in accum_reasons[:3])
+        concise += ["", "🕵️ <b>좋게 보이는 점</b>"]
+        concise.extend(f"• {esc(r)}" for r in accum_reasons[:5])
+    chart_lines = chart_summary_lines(chart)
+    if chart_lines:
+        concise += ["", "📈 <b>차트</b>"]
+        concise.extend(f"• {esc(line)}" for line in chart_lines[:5])
     cat_labels = []
     for item in items:
         for m in strong_matches(detect_catalysts(catalyst_text(item, f"{item.get('title','')}\n{item.get('description','')}\n{item.get('body','')}")))[:2]:
             if m["label"] not in cat_labels:
                 cat_labels.append(m["label"])
-    concise += ["", "📰 <b>촉매</b>", "• " + (esc(" · ".join(cat_labels[:3])) if cat_labels else "최근 강한 촉매 없음")]
+    concise += ["", "📰 <b>뉴스·공시 촉매</b>", "• " + (esc(" · ".join(cat_labels[:3])) if cat_labels else "최근 강한 촉매 없음")]
     concise += ["", "⚠️ <b>위험</b>"]
-    concise.extend(f"• {esc(line)}" for line in (risk_lines[:2] if risk_lines else ["확인된 희석 조건 없음"]))
+    concise.extend(f"• {esc(line)}" for line in (risk_lines[:4] if risk_lines else ["확인된 희석 조건 없음"]))
     if atr and price:
         concise += ["", "🎯 <b>가격대</b>",
-                    f"• 손절 {_fmt_price_krw(price - 1.5 * atr)} · 목표 {_fmt_price_krw(price + 2 * atr)}"]
+                    f"• 손절 후보: {_fmt_price_krw(price - 1.5 * atr)}",
+                    f"• 목표 후보: {_fmt_price_krw(price + 2 * atr)}"]
+        if levels.get("support_20d"):
+            concise.append(f"• 지지: {_fmt_price_krw(levels['support_20d'])}")
         if levels.get("resistance_20d"):
-            concise.append(f"• 저항 {_fmt_price_krw(levels['resistance_20d'])}")
+            concise.append(f"• 저항: {_fmt_price_krw(levels['resistance_20d'])}")
+    # 내 생각
+    if conclusion == "회피":
+        opinion = "저라면 지금은 안 사요. 점수가 낮아서, 강한 뉴스·공시가 나오거나 매집 점수가 오를 때까지 기다리는 게 좋겠어요."
+    elif conclusion == "진입 가능":
+        opinion = "저라면 소량만 보고, 손절 후보를 깨면 바로 정리하는 쪽이 좋겠어요. 저항 돌파 때 거래량이 붙는지도 같이 보세요."
+    else:
+        opinion = "저라면 바로 사기보다 지켜봐요. 촉매가 나오거나 저항을 거래량과 함께 넘을 때 다시 보는 게 좋겠어요."
+    concise += ["", "💬 <b>내 생각</b>", opinion]
     messages = []
     for part in (concise,):
         text = "\n".join(part)
@@ -8589,14 +8609,14 @@ def self_test():
     reply, buttons = handle_command(parse_command("0827 ABCD"), cmd_alerts, cmd_ctx)
     assert isinstance(reply, list) and len(reply) == 1 and buttons
     joined_report = "\n".join(reply)
-    assert "결론" in joined_report and "촉매" in joined_report
+    assert "한눈에" in joined_report and "촉매" in joined_report
     assert "위험" in joined_report
     assert all(len(one) <= 4096 for one in reply)
     # 일봉이 없어 OBV/CMF를 못 구해도 종합 리포트가 깨지지 않는다.
     cmd_ctx["market"]["ABCD"] = dict(market3, bars=[])
     reply, buttons = handle_command(parse_command("0827 ABCD"), cmd_alerts, cmd_ctx)
     assert isinstance(reply, list) and buttons
-    assert "결론" in "\n".join(reply)
+    assert "한눈에" in "\n".join(reply)
     cmd_ctx["market"]["ABCD"] = dict(market3)
     # 도움말은 단순하게, 기존 명령은 호환 유지
     assert "0827 티커</b>에 다 들어있어요" in COMMAND_HELP
