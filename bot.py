@@ -737,7 +737,7 @@ def _fmt_price_krw(value, rate=None):
         return "가격 확인 불가"
     text = _fmt_price(value)
     won = _fmt_won(value, rate)
-    return f"{text} ({won})" if won else text
+    return f"{won} ({text})" if won else text
 
 
 def _fmt_money_krw(value, rate=None):
@@ -746,7 +746,7 @@ def _fmt_money_krw(value, rate=None):
         return ""
     text = _fmt_money(value)
     won = _fmt_won(value, rate)
-    return f"{text} ({won})" if won else text
+    return f"{won} ({text})" if won else text
 
 
 def fx_note_line():
@@ -4599,8 +4599,28 @@ def build_report_messages(ticker, ctx):
             "• ATR 손절가를 계산할 수 없어 수량 예시를 만들 수 없어요. "
             "수량 계산식: (계좌금액 × 리스크%) ÷ (진입가 - 손절가)")
 
+    # 간결판: 핵심만 한 메시지로
+    concise = []
+    concise.extend(first[:6])
+    concise += ["", f"📌 <b>결론 {esc(conclusion)}</b> · 매집 {accum['score']:.0f}점 · 급등 {surge['score']:.0f}점 · 가짜상승 {fake_score}점"]
+    if accum_reasons:
+        concise += ["", "🕵️ <b>왜 보는지</b>"]
+        concise.extend(f"• {esc(r)}" for r in accum_reasons[:3])
+    cat_labels = []
+    for item in items:
+        for m in strong_matches(detect_catalysts(catalyst_text(item, f"{item.get('title','')}\n{item.get('description','')}\n{item.get('body','')}")))[:2]:
+            if m["label"] not in cat_labels:
+                cat_labels.append(m["label"])
+    concise += ["", "📰 <b>촉매</b>", "• " + (esc(" · ".join(cat_labels[:3])) if cat_labels else "최근 강한 촉매 없음")]
+    concise += ["", "⚠️ <b>위험</b>"]
+    concise.extend(f"• {esc(line)}" for line in (risk_lines[:2] if risk_lines else ["확인된 희석 조건 없음"]))
+    if atr and price:
+        concise += ["", "🎯 <b>가격대</b>",
+                    f"• 손절 {_fmt_price_krw(price - 1.5 * atr)} · 목표 {_fmt_price_krw(price + 2 * atr)}"]
+        if levels.get("resistance_20d"):
+            concise.append(f"• 저항 {_fmt_price_krw(levels['resistance_20d'])}")
     messages = []
-    for part in (first, second, third, fourth):
+    for part in (concise,):
         text = "\n".join(part)
         while len(text) > 4096:
             cut = text.rfind("\n", 0, 4096)
