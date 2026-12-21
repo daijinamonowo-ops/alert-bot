@@ -1676,6 +1676,26 @@ def _gnw_merge_state(existing, new):
             merged[key] = old_dt.isoformat()
     old_cool = _gnw_parse_time((existing or {}).get("cooldown_until"))
     new_cool = _gnw_parse_time(new.get("cooldown_until"))
+    # 성공이 쿨다운 종료 뒤에 있으면 쿨다운을 지운다. 그 전 성공은 쿨다운을 지우지 못한다.
+    latest_success = max([d for d in (_gnw_parse_time((existing or {}).get("last_success_at")), _gnw_parse_time(new.get("last_success_at"))) if d], default=None)
+    latest_cool = max([d for d in (old_cool, new_cool) if d], default=None)
+    if latest_cool and latest_success and latest_success > latest_cool:
+        merged["cooldown_until"] = None
+        merged["consecutive_blocks"] = 0
+        merged["last_status"] = "ok"
+        # feeds 병합은 아래에서 계속한다.
+        feeds = {}
+        for state in (existing or {}, new):
+            for url, info in (state.get("feeds") or {}).items():
+                if isinstance(info, dict):
+                    attempt = _gnw_parse_time(info.get("last_attempt_at"))
+                    if attempt:
+                        cur = _gnw_parse_time((feeds.get(url) or {}).get("last_attempt_at"))
+                        if cur is None or attempt >= cur:
+                            feeds[url] = {"last_attempt_at": attempt.isoformat()}
+        if feeds:
+            merged["feeds"] = feeds
+        return merged
     if new_cool and (old_cool is None or new_cool >= old_cool):
         merged["consecutive_blocks"] = int(new.get("consecutive_blocks") or 0)
         if new.get("last_status"):
