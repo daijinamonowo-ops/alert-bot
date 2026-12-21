@@ -106,6 +106,13 @@ SEC_CATALYST_FEEDS = [
     (SEC_8K_ATOM, "SEC 공시 (8-K)", 100),
     (SEC_6K_ATOM, "SEC 공시 (6-K)", 100),
 ]
+# GlobeNewswire는 차단 방지를 뉴스 속도보다 우선한다.
+# 피드 3개를 한 묶음으로 보고 최소 15분 간격으로만 시도하며,
+# 403/429가 나오면 최소 1시간 쉬고 반복될수록 쿨다운을 늘린다.
+GNW_MIN_INTERVAL_SECONDS = int(os.environ.get("GNW_MIN_INTERVAL_SECONDS", "900"))
+GNW_COOLDOWN_BASE_SECONDS = int(os.environ.get("GNW_COOLDOWN_BASE_SECONDS", "3600"))
+GNW_COOLDOWN_MAX_SECONDS = int(os.environ.get("GNW_COOLDOWN_MAX_SECONDS", "21600"))
+GNW_BUNDLE_WINDOW_SECONDS = 180
 INSIDER_MIN_BUY_USD = float(os.environ.get("INSIDER_MIN_BUY_USD", "25000"))
 SCHEDULED_PRICE_LOOKUP_LIMIT = int(os.environ.get("SCHEDULED_PRICE_LOOKUP_LIMIT", "40"))
 WATCH_SECONDS = int(os.environ.get("WATCH_SECONDS", "240"))
@@ -1578,8 +1585,229 @@ def parse_feed_items(raw, source, limit=None):
     return items
 
 
-def fetch_feed_items(url, source, limit=None):
-    return parse_feed_items(fetch_text(url, timeout=30), source, limit=limit)
+# ============================================================
+# GlobeNewswire 수집 제한 (차단 방지 우선)
+# - 피드 3개를 한 묶음으로 보고 최소 간격으로만 시도한다.
+# - 같은 실행의 반복 사이클에서는 다시 요청하지 않고 캐시를 재사용한다.
+# - 403/429면 짧게 재시도하지 않고 긴 쿨다운을 상태 파일에 남긴다.
+# - 차단 우회·IP 교체·위장은 하지 않는다.
+# ============================================================
+_GNW_RUNTIME = {
+    "loaded": False,
+    "state": {},
+    "persist": True,
+    "attempted_urls": set(),
+    "cache": {},
+    "bundle_started_at": None,
+    "skip_logged": False,
+}
+
+
+def _is_globenewswire(url, source=""):
+    if str(source or "").strip().lower() == "globenewswire":
+        return True
+    try:
+        host = (urllib.parse.urlparse(str(url or "")).hostname or "").lower()
+    except Exception:
+        return False
+    return host == "globenewswire.com" or host.endswith(".globenewswire.com")
+
+
+def _gnw_parse_time(value):
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        dt = parse_datetime(str(value))
+    if dt is None:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _gnw_retry_after_seconds(value, now):
+    """Retry-After(초 또는 HTTP 날짜)를 초로 바꾼다. 없으면 None."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return max(0, int(text))
+    dt = _gnw_parse_time(text)
+    if dt is None:
+        return None
+    return max(0, int((dt - now).total_seconds()))
+
+
+def _gnw_cooldown_seconds(consecutive_blocks, retry_after=None):
+    """403/429 쿨다운: 최소 1시간, 반복 시 2배씩, Retry-After가 길면 존중."""
+    n = max(1, int(consecutive_blocks or 1))
+    seconds = min(
+        GNW_COOLDOWN_BASE_SECONDS * (2 ** (n - 1)),
+        GNW_COOLDOWN_MAX_SECONDS,
+    )
+    if retry_after is not None:
+        seconds = max(seconds, min(int(retry_after), 7 * 24 * 3600))
+    return seconds
+
+
+def _gnw_merge_state(existing, new):
+    """상태 병합 시 쿨다운/마지막 시도가 뒤로 가지 않게 단조 병합한다."""
+    merged = dict(existing or {})
+    new = dict(new or {})
+    for key in ("last_attempt_at", "cooldown_until", "last_success_at"):
+        old_dt = _gnw_parse_time(merged.get(key))
+        new_dt = _gnw_parse_time(new.get(key))
+        if new_dt and (old_dt is None or new_dt >= old_dt):
+            merged[key] = new_dt.isoformat()
+        elif old_dt:
+            merged[key] = old_dt.isoformat()
+    old_cool = _gnw_parse_time((existing or {}).get("cooldown_until"))
+    new_cool = _gnw_parse_time(new.get("cooldown_until"))
+    if new_cool and (old_cool is None or new_cool >= old_cool):
+        merged["consecutive_blocks"] = int(new.get("consecutive_blocks") or 0)
+        if new.get("last_status"):
+            merged["last_status"] = new["last_status"]
+    elif old_cool:
+        merged["consecutive_blocks"] = int((existing or {}).get("consecutive_blocks") or 0)
+        if (existing or {}).get("last_status"):
+            merged["last_status"] = existing["last_status"]
+    else:
+        merged["consecutive_blocks"] = int(new.get("consecutive_blocks") or 0)
+        if new.get("last_status"):
+            merged["last_status"] = new["last_status"]
+    return merged
+
+
+def _gnw_reset_runtime(state=None, persist=True):
+    _GNW_RUNTIME["loaded"] = True
+    _GNW_RUNTIME["state"] = _gnw_merge_state({}, state or {})
+    _GNW_RUNTIME["persist"] = bool(persist)
+    _GNW_RUNTIME["attempted_urls"] = set()
+    _GNW_RUNTIME["cache"] = {}
+    _GNW_RUNTIME["bundle_started_at"] = None
+    _GNW_RUNTIME["skip_logged"] = False
+
+
+def _gnw_state():
+    if not _GNW_RUNTIME["loaded"]:
+        alerts = load_json(ALERTS_FILE, {})
+        state = alerts.get("globenewswire") if isinstance(alerts, dict) else {}
+        _GNW_RUNTIME["state"] = _gnw_merge_state({}, state or {})
+        _GNW_RUNTIME["loaded"] = True
+    return _GNW_RUNTIME["state"]
+
+
+def _gnw_init_from_alerts(alerts, persist=True):
+    """run_once 시작 시 alerts.json의 GlobeNewswire 메타데이터를 불러온다."""
+    state = (alerts or {}).get("globenewswire") or {}
+    _GNW_RUNTIME["state"] = _gnw_merge_state(_gnw_state(), state)
+    _GNW_RUNTIME["loaded"] = True
+    _GNW_RUNTIME["persist"] = bool(persist)
+
+
+def _gnw_persist_state():
+    """쿨다운을 즉시 alerts.json의 별도 키에만 단조 병합해 남긴다."""
+    if not _GNW_RUNTIME.get("persist", True):
+        return
+    try:
+        alerts = load_json(ALERTS_FILE, {})
+        if not isinstance(alerts, dict):
+            alerts = {}
+        merged = _gnw_merge_state(alerts.get("globenewswire") or {}, _gnw_state())
+        alerts["globenewswire"] = merged
+        _GNW_RUNTIME["state"] = merged
+        save_json(ALERTS_FILE, alerts)
+    except Exception as e:
+        log("GlobeNewswire 상태 저장 실패", repr(e))
+
+
+def _gnw_log_skip(reason, wait_seconds=None):
+    if _GNW_RUNTIME.get("skip_logged"):
+        return
+    _GNW_RUNTIME["skip_logged"] = True
+    wait_text = ""
+    if wait_seconds:
+        wait_text = f", 약 {max(1, round(wait_seconds / 60))}분 뒤 재시도"
+    log("GlobeNewswire 수집 스킵", reason + wait_text)
+
+
+def fetch_feed_items(url, source, limit=None, fetch_func=None, now=None):
+    if not _is_globenewswire(url, source):
+        raw = fetch_func(url) if fetch_func else fetch_text(url, timeout=30)
+        return parse_feed_items(raw, source, limit=limit)
+
+    now = _gnw_parse_time(now) or datetime.now(timezone.utc)
+    state = _gnw_state()
+    cache = _GNW_RUNTIME["cache"]
+    if url in cache:
+        _gnw_log_skip("이번 실행에서 이미 수집해 캐시 재사용")
+        items = cache[url]
+        return list(items[:limit]) if limit else list(items)
+    if url in _GNW_RUNTIME["attempted_urls"]:
+        _gnw_log_skip("이번 실행에서 이미 시도함")
+        return []
+
+    cooldown_until = _gnw_parse_time(state.get("cooldown_until"))
+    if cooldown_until and cooldown_until > now:
+        _gnw_log_skip("403/429 쿨다운 중", (cooldown_until - now).total_seconds())
+        return []
+
+    bundle_started = _GNW_RUNTIME.get("bundle_started_at")
+    in_bundle = bool(
+        bundle_started
+        and 0 <= (now - bundle_started).total_seconds() <= GNW_BUNDLE_WINDOW_SECONDS
+    )
+    if not in_bundle:
+        last_attempt = _gnw_parse_time(state.get("last_attempt_at"))
+        if last_attempt:
+            elapsed = (now - last_attempt).total_seconds()
+            if elapsed < GNW_MIN_INTERVAL_SECONDS:
+                _gnw_log_skip(
+                    f"최소 수집 간격 {GNW_MIN_INTERVAL_SECONDS // 60}분 대기 중",
+                    GNW_MIN_INTERVAL_SECONDS - elapsed,
+                )
+                return []
+        # 새 묶음 시작: 피드 3개를 이 짧은 구간 안에서만 한 번씩 시도한다.
+        _GNW_RUNTIME["bundle_started_at"] = now
+        state["last_attempt_at"] = now.isoformat()
+        _gnw_persist_state()
+
+    _GNW_RUNTIME["attempted_urls"].add(url)
+    recovering = bool(state.get("consecutive_blocks"))
+    try:
+        raw = fetch_func(url) if fetch_func else fetch_text(url, timeout=30, retries=1)
+    except urllib.error.HTTPError as e:
+        if e.code not in (403, 429):
+            raise
+        retry_after = None
+        try:
+            retry_after = _gnw_retry_after_seconds(
+                e.headers.get("Retry-After", "") if e.headers else "", now)
+        except Exception:
+            retry_after = None
+        blocks = int(state.get("consecutive_blocks") or 0) + 1
+        cooldown = _gnw_cooldown_seconds(blocks, retry_after)
+        state["consecutive_blocks"] = blocks
+        state["cooldown_until"] = (now + timedelta(seconds=cooldown)).isoformat()
+        state["last_status"] = f"http_{e.code}"
+        _gnw_persist_state()
+        log("GlobeNewswire 수집 차단",
+            f"HTTP {e.code}, 약 {max(1, round(cooldown / 60))}분 쿨다운")
+        return []
+
+    items = parse_feed_items(raw, source, limit=None)
+    cache[url] = items
+    if state.get("consecutive_blocks") or state.get("cooldown_until"):
+        state["consecutive_blocks"] = 0
+        state["cooldown_until"] = None
+    state["last_status"] = "ok"
+    state["last_success_at"] = now.isoformat()
+    _gnw_persist_state()
+    # 쿨다운 뒤 첫 성공은 피드에 남아 있는 항목을 한 번에 보충 수집한다.
+    # seen/헤드라인 중복 방지가 이미 처리한 항목의 재발송을 막는다.
+    log("GlobeNewswire 수집 성공",
+        f"{len(items)}건" + (" (쿨다운 후 보충 수집)" if recovering else ""))
+    return list(items[:limit]) if limit else list(items)
 
 
 def headline_key(title):
@@ -1663,6 +1891,10 @@ def fetch_sec_filing_body(item, max_docs=6, timeout=30):
 
 def fetch_pr_body(item):
     if not item.get("link"):
+        return ""
+    # GlobeNewswire 원문 본문까지 긁으면 요청이 크게 늘어나므로,
+    # 차단 방지를 위해 제목·요약만 사용한다.
+    if _is_globenewswire(item.get("link", ""), item.get("source", "")):
         return ""
     return clean_text(fetch_text(item["link"], timeout=30))[:300_000]
 
@@ -6439,10 +6671,14 @@ def run_once(dry_run=False):
     if not isinstance(halt_state, dict):
         halt_state = {}
 
+    _gnw_init_from_alerts(alerts, persist=not dry_run)
+
     def persist():
         alerts["counter"] = counter
         alerts["sent"] = sent
         alerts["halts"] = halt_state
+        alerts["globenewswire"] = _gnw_merge_state(
+            alerts.get("globenewswire") or {}, _gnw_state())
         save_json(SEEN_FILE, seen)
         save_json(WATCHLIST_FILE, watchlist)
         save_json(ALERTS_FILE, alerts)
@@ -6591,7 +6827,8 @@ def run_once(dry_run=False):
             break
         try:
             items = fetch_feed_items(feed_url, source, limit=limit)
-            log("수집 완료", source, len(items), "건")
+            if source != "GlobeNewswire":
+                log("수집 완료", source, len(items), "건")
         except Exception as e:
             log("수집 실패", source, feed_url, repr(e))
             continue
@@ -6998,6 +7235,134 @@ def self_test():
     assert headline_key("ABCD Announces Positive Results!") == headline_key(
         "GlobeNewswire - ABCD announces positive results"
     )
+
+    # GlobeNewswire: 실행당 첫 묶음만 수집하고 반복 사이클은 캐시를 쓴다.
+    gnw_xml = """<?xml version="1.0"?><rss><channel>
+    <item><title>ABCD Announces Positive Results</title>
+    <link>https://www.globenewswire.com/news-release/example</link>
+    <guid>gnw-1</guid><pubDate>Sat, 19 Dec 2026 00:00:01 +0000</pubDate>
+    <description>ABCD met its primary endpoint.</description></item>
+    </channel></rss>"""
+    gnw_now = datetime(2026, 12, 21, 3, 0, tzinfo=timezone.utc)
+    gnw_calls = []
+
+    def gnw_ok(url):
+        gnw_calls.append(url)
+        return gnw_xml
+
+    _gnw_reset_runtime({}, persist=False)
+    for gnw_url in (GLOBENEWSWIRE_RSS, GLOBENEWSWIRE_EARNINGS_RSS,
+                    GLOBENEWSWIRE_MA_RSS):
+        assert len(fetch_feed_items(
+            gnw_url, "GlobeNewswire", limit=100,
+            fetch_func=gnw_ok, now=gnw_now)) == 1
+    assert len(gnw_calls) == 3
+    # 같은 실행의 반복 사이클: 다시 요청하지 않는다.
+    assert len(fetch_feed_items(
+        GLOBENEWSWIRE_RSS, "GlobeNewswire", limit=100,
+        fetch_func=gnw_ok, now=gnw_now + timedelta(seconds=45))) == 1
+    assert len(gnw_calls) == 3
+    gnw_state_after = dict(_gnw_state())
+    assert gnw_state_after["last_attempt_at"] == gnw_now.isoformat()
+
+    # 실행을 넘나드는 최소 15분 간격: 10분 뒤 새 실행은 스킵, 16분 뒤는 허용.
+    _gnw_reset_runtime(gnw_state_after, persist=False)
+    assert fetch_feed_items(
+        GLOBENEWSWIRE_RSS, "GlobeNewswire",
+        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=10)) == []
+    assert len(gnw_calls) == 3
+    _gnw_reset_runtime(gnw_state_after, persist=False)
+    assert len(fetch_feed_items(
+        GLOBENEWSWIRE_RSS, "GlobeNewswire",
+        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=16))) == 1
+    assert len(gnw_calls) == 4
+
+    # 다른 소스는 기존처럼 반복 수집한다.
+    other_calls = []
+
+    def other_ok(url):
+        other_calls.append(url)
+        return gnw_xml
+
+    for _ in range(2):
+        assert len(fetch_feed_items(
+            PR_NEWSWIRE_RSS, "PR Newswire",
+            fetch_func=other_ok, now=gnw_now)) == 1
+    assert len(other_calls) == 2
+
+    # 403: 짧게 재시도하지 않고 최소 1시간 쿨다운, 나머지 피드도 시도하지 않는다.
+    def gnw_403(url):
+        gnw_calls.append(url)
+        raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+
+    _gnw_reset_runtime({}, persist=False)
+    before_403 = len(gnw_calls)
+    assert fetch_feed_items(
+        GLOBENEWSWIRE_RSS, "GlobeNewswire",
+        fetch_func=gnw_403, now=gnw_now) == []
+    assert len(gnw_calls) == before_403 + 1
+    blocked_state = dict(_gnw_state())
+    assert blocked_state["consecutive_blocks"] == 1
+    assert _gnw_parse_time(blocked_state["cooldown_until"]) == (
+        gnw_now + timedelta(hours=1))
+    assert fetch_feed_items(
+        GLOBENEWSWIRE_EARNINGS_RSS, "GlobeNewswire",
+        fetch_func=gnw_403, now=gnw_now + timedelta(seconds=5)) == []
+    assert len(gnw_calls) == before_403 + 1
+    # 쿨다운 중 새 실행도 스킵한다.
+    _gnw_reset_runtime(blocked_state, persist=False)
+    assert fetch_feed_items(
+        GLOBENEWSWIRE_RSS, "GlobeNewswire",
+        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=30)) == []
+    assert len(gnw_calls) == before_403 + 1
+    # 쿨다운 뒤 다시 403이면 쿨다운이 2시간으로 늘어난다.
+    _gnw_reset_runtime(blocked_state, persist=False)
+    assert fetch_feed_items(
+        GLOBENEWSWIRE_RSS, "GlobeNewswire",
+        fetch_func=gnw_403, now=gnw_now + timedelta(hours=1, minutes=1)) == []
+    assert _gnw_state()["consecutive_blocks"] == 2
+    assert _gnw_parse_time(_gnw_state()["cooldown_until"]) == (
+        gnw_now + timedelta(hours=3, minutes=1))
+
+    # 429 + Retry-After가 더 길면 그 값을 존중한다(초/날짜 형식 모두).
+    def gnw_429(url):
+        raise urllib.error.HTTPError(
+            url, 429, "Too Many Requests", {"Retry-After": "7200"}, None)
+
+    _gnw_reset_runtime({}, persist=False)
+    assert fetch_feed_items(
+        GLOBENEWSWIRE_RSS, "GlobeNewswire",
+        fetch_func=gnw_429, now=gnw_now) == []
+    assert _gnw_parse_time(_gnw_state()["cooldown_until"]) == (
+        gnw_now + timedelta(hours=2))
+    assert _gnw_retry_after_seconds(
+        "Mon, 21 Dec 2026 05:00:00 GMT", gnw_now) == 7200
+    assert _gnw_cooldown_seconds(1) == 3600
+    assert _gnw_cooldown_seconds(2) == 7200
+    assert _gnw_cooldown_seconds(10) == GNW_COOLDOWN_MAX_SECONDS
+
+    # 상태 병합: 오래된 상태가 긴 쿨다운을 짧게 되돌리지 않는다.
+    merged_gnw = _gnw_merge_state(
+        {"cooldown_until": (gnw_now + timedelta(hours=2)).isoformat(),
+         "consecutive_blocks": 2,
+         "last_attempt_at": gnw_now.isoformat()},
+        {"cooldown_until": (gnw_now + timedelta(hours=1)).isoformat(),
+         "consecutive_blocks": 1,
+         "last_attempt_at": (gnw_now - timedelta(minutes=5)).isoformat()},
+    )
+    assert _gnw_parse_time(merged_gnw["cooldown_until"]) == (
+        gnw_now + timedelta(hours=2))
+    assert merged_gnw["consecutive_blocks"] == 2
+
+    # GlobeNewswire 원문 본문은 긁지 않는다(제목·요약만 사용).
+    gnw_item = {
+        "title": "ABCD Update", "description": "General update.",
+        "link": "https://www.globenewswire.com/news-release/example",
+        "source": "GlobeNewswire", "cik": "", "body": "",
+    }
+    assert fetch_pr_body(gnw_item) == ""
+    assert "body" not in gnw_item or gnw_item["body"] == ""
+    _gnw_reset_runtime({}, persist=False)
 
     # 거래정지 RSS 픽스처
     halt_raw = """<?xml version="1.0"?><rss><channel>
