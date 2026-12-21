@@ -3214,6 +3214,8 @@ def format_fast_alert(number, ticker, company, item, matches, market,
         lines.append(f"• 전일 대비 {sign}{market['change_pct']:.1f}%")
     for key_number in extract_key_numbers(full_text):
         lines.append(f"• 핵심 숫자: {esc(key_number)}")
+    if item.get("link"):
+        lines.append(f'📰 <a href="{html.escape(item["link"], quote=True)}">기사 원문 보기</a>')
     lines += [
         "",
         "희석·공매도·거래량 상세 분석은 바로 이어서 보내요.",
@@ -3242,6 +3244,8 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
         f"🏢 {esc(company or '회사명 확인 불가')}",
         f"📰 출처: {esc(source_text)}",
     ]
+    if item.get("link"):
+        lines.append(f'📰 <a href="{html.escape(item["link"], quote=True)}">기사 원문 보기</a>')
     if cross:
         lines.append(f"🔎 교차 확인: 같은 소식이 {esc(', '.join(cross))}에도 실렸어요")
     lines.extend("🕒 " + line if index == 0 else "      " + line
