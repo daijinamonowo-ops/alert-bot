@@ -2906,6 +2906,13 @@ def fake_rise_assessment(market, indicators=None):
     score = 0
     reasons = []
     change = market.get("change_pct")
+    if not (ind.get("obv_divergence") or ind.get("obv_up")):
+        return False, reasons
+    reasons.append("OBV 다이버전스: 가격은 조용한데 OBV 상승" if ind.get("obv_divergence") else "OBV 상승 추세")
+    cmf = ind.get("cmf")
+    if cmf is None or float(cmf) <= 0:
+        return False, reasons
+    reasons.append(f"CMF {float(cmf):+.2f}로 매수 자금 유입")
     rvol = ind.get("rvol20")
     if ind.get("distribution"):
         score += 35
