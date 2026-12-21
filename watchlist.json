@@ -35,15 +35,15 @@
     "title": "8-K - American Healthcare REIT, Inc. (0001632970) (Filer)"
   },
   "ALZN": {
-    "added_at": "2026-12-21T13:29:09.407485+00:00",
+    "added_at": "2026-12-21T22:07:59.995514+00:00",
     "catalysts": [
       "긍정적인 임상 결과"
     ],
     "company": "Alzamend Neuro, Inc.",
     "exchange": "Nasdaq",
-    "link": "https://www.prnewswire.com/news-releases/alzamend-neuro-announces-full-data-from-massachusetts-general-hospital-brain-imaging-study-al001-bioequivalent-to-lithium-carbonate-in-the-blood-with-favorable-trends-in-brain-lithium-delivery-302972775.html",
-    "source": "PR Newswire",
-    "title": "Alzamend Neuro Announces Full Data from Massachusetts General Hospital Brain Imaging Study: AL001 Bioequivalent to Lithium Carbonate in the Blood, with Favorable Trends in Brain Lithium Delivery"
+    "link": "https://www.sec.gov/Archives/edgar/data/1677077/000121465926015680/0001214659-26-015680-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Alzamend Neuro, Inc. (0001677077) (Filer)"
   },
   "AMBR": {
     "added_at": "2026-12-18T22:30:04.621688+00:00",
@@ -916,6 +916,17 @@
     "link": "https://www.sec.gov/Archives/edgar/data/2035428/000203542826000080/0002035428-26-000080-index.htm",
     "source": "SEC 공시",
     "title": "8-K - Franklin BSP Real Estate Debt, Inc. (0002035428) (Filer)"
+  },
+  "SAEN": {
+    "added_at": "2026-12-21T22:09:28.294696+00:00",
+    "catalysts": [
+      "상장유지 기준 회복"
+    ],
+    "company": "Genenta Science S.p.A.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1838716/000149315226057695/0001493152-26-057695-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - Genenta Science S.p.A. (0001838716) (Filer)"
   },
   "SAJ": {
     "added_at": "2026-12-18T22:17:35.498938+00:00",
