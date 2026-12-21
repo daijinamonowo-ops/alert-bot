@@ -3212,6 +3212,8 @@ def format_fast_alert(number, ticker, company, item, matches, market,
     if market.get("change_pct") is not None:
         sign = "+" if market["change_pct"] >= 0 else ""
         lines.append(f"• 전일 대비 {sign}{market['change_pct']:.1f}%")
+        if market["change_pct"] >= 30:
+            lines.append("• 이미 많이 오른 뒤예요. 추격은 조심하세요.")
     for key_number in extract_key_numbers(full_text):
         lines.append(f"• 핵심 숫자: {esc(key_number)}")
     if item.get("link"):
