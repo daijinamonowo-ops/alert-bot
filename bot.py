@@ -4,7 +4,7 @@
 
 핵심 원칙
 - Nasdaq·NYSE·NYSE American 상장 종목 중 강한 촉매만 알린다.
-- 가격을 확인할 수 있으면 $0.10 이상 $5 미만인 종목만 통과시킨다.
+- 가격을 확인할 수 있으면 $0.10 이상 $3 미만인 종목만 통과시킨다.
   가격 조회에 실패한 상장 종목은 버리지 않고 가격 확인 불가로 표시한다.
 - 거래량과 워런트·전환사채·증자 같은 위험 요소는 제외 조건이 아니라
   수량·행사가·전환가·잠재 희석 물량까지 계산해 짧게 표시한다.
@@ -53,9 +53,9 @@ SEC_USER_AGENT = os.environ.get(
     "PennyStockCatalystBot contact admin@example.com",
 ).strip()
 
-# 가격을 확인할 수 있을 때 적용하는 필터다. 상한은 $5 '미만'이다.
+# 가격을 확인할 수 있을 때 적용하는 필터다. 상한은 $3 '미만'이다.
 MIN_PRICE = float(os.environ.get("MIN_PRICE", "0.10"))
-MAX_PRICE = float(os.environ.get("MAX_PRICE", "5.00"))
+MAX_PRICE = float(os.environ.get("MAX_PRICE", "3.00"))
 STRONG_ONLY = os.environ.get("STRONG_ONLY", "true").lower() not in ("0", "false", "no")
 
 # 오래된 RSS 항목이 첫 실행 때 한꺼번에 발송되는 것을 막는 운영 설정.
@@ -140,7 +140,7 @@ ALLOWED_EXCHANGES = {
     for x in os.environ.get("ALLOWED_EXCHANGES", "Nasdaq,NYSE,NYSE American,AMEX").split(",")
     if x.strip()
 }
-# 가격을 확인할 수 있을 때만 $0.10 이상 $5 미만을 적용한다. 가격 조회 실패 종목은 버리지 않는다.
+# 가격을 확인할 수 있을 때만 $0.10 이상 $3 미만을 적용한다. 가격 조회 실패 종목은 버리지 않는다.
 PRICE_FILTER_ENABLED = os.environ.get("PRICE_FILTER_ENABLED", "true").lower() not in ("0", "false", "no")
 
 # ============================================================
@@ -2686,7 +2686,7 @@ def get_alpaca_info(ticker, fast=False):
         _price = float(info["price"]) if info.get("price") else None
         _change = ((_price / float(info["prev_close"]) - 1) * 100
                    if _price and info.get("prev_close") else None)
-        if not (_price and 0.10 <= _price < 5.00
+        if not (_price and 0.10 <= _price < 3.00
                 and _change is not None and -5 <= _change < 15
                 and float(info.get("iex_volume") or 0) >= IEX_EARLY_MIN_VOLUME):
             raise ValueError("IEX 조기 신호 조회 대상 아님")
@@ -4959,7 +4959,7 @@ def build_surge_list_message(ctx, candidates=None, market_func=None,
         return (
             "🚀 <b>0827 급등</b>\n\n"
             "거래량 상위 종목 중 Nasdaq·NYSE·NYSE American 상장이고 "
-            "$0.10 이상 $5 미만인 종목을 찾지 못했어요.\n"
+            "$0.10 이상 $3 미만인 종목을 찾지 못했어요.\n"
             "주말이나 미국 장 마감 시간에는 데이터가 오래됐거나 비어 있을 수 있어요."
         ), None
     return _format_surge_list(scored), _toss_buttons(scored[0]["ticker"])
@@ -5009,7 +5009,7 @@ def score_surge_candidates(ctx, candidates, market_func=None,
             price = float(price) if price is not None else None
         except (TypeError, ValueError):
             price = None
-        if price is None or not (0.10 <= price < 5.00):
+        if price is None or not (0.10 <= price < 3.00):
             continue
         market["price"] = price
         if market.get("volume") is None and candidate.get("volume") is not None:
@@ -5051,7 +5051,7 @@ def _format_surge_list(scored):
         "🚀 <b>0827 급등 · 거래량 상위 저가주 순위</b>",
         "",
         "미국 거래량 상위 종목 중 Nasdaq·NYSE·NYSE American, "
-        "$0.10 이상 $5 미만만 골라 급등 점수순으로 정렬했어요.",
+        "$0.10 이상 $3 미만만 골라 급등 점수순으로 정렬했어요.",
         f"기준 시각: 미국 동부 {now_et:%Y-%m-%d %H:%M}",
     ]
     fx_note = fx_note_line()
@@ -5955,7 +5955,7 @@ def score_accumulation_candidates(ctx, candidates, market_func=None,
             price = float(price) if price is not None else None
         except (TypeError, ValueError):
             price = None
-        if price is None or not (0.10 <= price < 5.00):
+        if price is None or not (0.10 <= price < 3.00):
             continue
         market["price"] = price
         if market.get("volume") is None and candidate.get("volume") is not None:
@@ -6184,7 +6184,7 @@ def build_accumulation_list_message(ctx, candidates=None, watchlist=None,
         return (
             "🕵️ <b>0827 매집</b>\n\n"
             "관심종목·거래량 상위 중 Nasdaq·NYSE·NYSE American 상장이고 "
-            "$0.10 이상 $5 미만이며 아직 크게 오르지 않은 종목을 "
+            "$0.10 이상 $3 미만이며 아직 크게 오르지 않은 종목을 "
             "찾지 못했어요.\n"
             "주말이나 미국 장 마감 시간에는 데이터가 오래됐거나 "
             "비어 있을 수 있어요."
@@ -7846,10 +7846,10 @@ def self_test():
     assert not strong_matches(detect_catalysts(plby_text))
     assert build_risk_lines(plby_text, current_price=0.6921) == []
 
-    # 가격 필터: $5.00도 제외한다.
+    # 가격 필터: $3.00도 제외한다.
     assert is_price_allowed(0.10)
     assert is_price_allowed(4.9999)
-    assert not is_price_allowed(5.00)
+    assert not is_price_allowed(3.00)
     assert not is_price_allowed(269.20)
     assert is_price_allowed(None)
 
