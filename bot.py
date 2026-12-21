@@ -7141,6 +7141,13 @@ def process_telegram_commands(alerts, by_ticker, by_cik, dry_run=False,
         offset = alerts.get("telegram_offset")
         if offset is not None and update_id < int(offset):
             continue  # 이미 처리한 메시지
+        # 다른 실행이 같은 명령을 또 답하지 않게 텔레그램에 먼저 처리 완료를 알린다.
+        if not dry_run and TELEGRAM_TOKEN:
+            try:
+                telegram_api("getUpdates", {"timeout": 0, "offset": update_id + 1,
+                                           "allowed_updates": ["message"]})
+            except Exception:
+                pass
         message = update.get("message") or {}
         chat_id = str((message.get("chat") or {}).get("id", ""))
         text = message.get("text", "")
