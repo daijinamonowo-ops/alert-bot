@@ -2388,19 +2388,71 @@ def catalyst_text(item, full_text):
 
 
 def enrich_item(item, by_ticker, by_cik):
-    """제목·요약만으로 부족하면 원문 본문까지 읽는다. SEC는 항상 본문을 읽는다."""
+    """제목·요약만으로 부족하면 원문 본문까지 읽는다. SEC는 항상 본문을 읽는다.
+
+    원문 수집이 실패하면 item["_body_fetch_failed"]를 세워, 호출 쪽이
+    '강한 촉매 없음'으로 확정해 버리지 않고 재시도를 예약할 수 있게 한다.
+    제목·요약만으로 이미 강한 촉매와 티커가 잡힌 항목은 원문을 읽지
+    않으므로 이 표시의 영향을 받지 않는다.
+    """
     base_text = f"{item['title']}\n{item['description']}"
+    item["_body_fetch_failed"] = False
     if item["source"].startswith("SEC 공시"):
         try:
             item["body"] = fetch_sec_filing_body(item)
         except Exception as e:
+            item["_body_fetch_failed"] = True
             log("수집 실패", "SEC 공시 본문", item.get("link", ""), repr(e))
     elif not find_tickers(base_text, by_ticker, by_cik, item.get("cik", "")) or not strong_matches(detect_catalysts(base_text)):
         try:
             item["body"] = fetch_pr_body(item)
         except Exception as e:
+            item["_body_fetch_failed"] = True
             log("수집 실패", "뉴스 원문", item.get("link", ""), repr(e))
     return f"{base_text}\n{item.get('body', '')}"
+
+
+# 원문 수집 실패 항목 재시도: 제목·요약만으로 판정이 안 선 항목을
+# '강한 촉매 없음'으로 확정해 seen에 넣으면 원문에만 촉매·티커가 있는
+# 뉴스를 영영 놓친다. 그렇다고 2분마다 같은 원문을 다시 긁으면
+# 차단만 길어지므로, 간격을 두고 제한 횟수만 다시 본다.
+BODY_RETRY_MAX = 3            # 실패 후 다시 시도하는 최대 횟수
+BODY_RETRY_INTERVAL_MIN = 30  # 재시도 간격(분)
+
+
+def _body_retry_next(state, now):
+    """재시도 상태로 다음 행동을 정한다.
+
+    돌려주는 값: ("wait", 다음 시각) 아직 기다릴 때,
+    ("retry", 지금까지 실패 횟수) 지금 다시 봐도 될 때,
+    ("give_up", 실패 횟수) 재시도를 다 써서 포기할 때.
+    """
+    if not isinstance(state, dict):
+        return "retry", 0
+    attempts = int(state.get("attempts", 0) or 0)
+    if attempts > BODY_RETRY_MAX:
+        return "give_up", attempts
+    next_at = _parse_bar_time(state.get("next_retry"))
+    if next_at is not None and now < next_at:
+        return "wait", next_at
+    return "retry", attempts
+
+
+def _body_retry_schedule(state, now):
+    """원문 수집이 또 실패했을 때의 새 재시도 상태를 만든다.
+
+    (새 상태, 예약 여부)를 돌려준다. 예약 여부가 False면 재시도를
+    다 쓴 것이므로 호출 쪽이 항목을 seen으로 확정하면 된다.
+    """
+    attempts = int((state or {}).get("attempts", 0) or 0) + 1
+    if attempts > BODY_RETRY_MAX:
+        return None, False
+    return {
+        "attempts": attempts,
+        "next_retry": (now + timedelta(
+            minutes=BODY_RETRY_INTERVAL_MIN)).isoformat(),
+        "updated": now.isoformat(),
+    }, True
 
 # ============================================================
 # Alpaca IEX 참고 정보 (없어도 알림은 발송한다)
@@ -7249,6 +7301,16 @@ def run_once(dry_run=False):
     halt_state = alerts.get("halts", {})
     if not isinstance(halt_state, dict):
         halt_state = {}
+    body_retry = alerts.get("body_retry", {})
+    if not isinstance(body_retry, dict):
+        body_retry = {}
+    # 오래된 재시도 기록은 정리한다(조회 범위 24시간을 한참 지난 것).
+    _retry_cutoff = datetime.now(timezone.utc) - timedelta(hours=48)
+    body_retry = {
+        k: v for k, v in body_retry.items()
+        if isinstance(v, dict)
+        and (_parse_bar_time(v.get("updated")) or _retry_cutoff) >= _retry_cutoff
+    }
 
     _gnw_init_from_alerts(alerts, persist=not dry_run)
     _source_init_from_alerts(alerts, persist=not dry_run)
@@ -7257,6 +7319,7 @@ def run_once(dry_run=False):
         alerts["counter"] = counter
         alerts["sent"] = sent
         alerts["halts"] = halt_state
+        alerts["body_retry"] = body_retry
         alerts["globenewswire"] = _gnw_merge_state(
             alerts.get("globenewswire") or {}, _gnw_state())
         alerts["source_cooldowns"] = _source_merge_state(
@@ -7435,6 +7498,28 @@ def run_once(dry_run=False):
             funnel["source_latest"].setdefault(source, None)
         entries.extend((source, item) for item in items)
     entries = sort_catalyst_entries(entries, by_ticker, by_cik, seen_ids=set(seen))
+
+    def hold_for_body_retry(item_id, source, item):
+        """원문 실패로 판정이 안 선 항목을 확정하지 않고 재시도를 예약한다.
+
+        예약했으면 True( seen에 넣지 않음), 재시도를 다 썼으면 False.
+        """
+        now = datetime.now(timezone.utc)
+        new_state, scheduled = _body_retry_schedule(
+            body_retry.get(item_id), now)
+        if not scheduled:
+            body_retry.pop(item_id, None)
+            log("원문 실패 재시도 포기", source,
+                f"{BODY_RETRY_MAX}회 재시도 후에도 원문을 못 읽어 확정",
+                item["title"][:120])
+            return False
+        body_retry[item_id] = new_state
+        log("원문 실패 보류", source,
+            f"재시도 {new_state['attempts']}/{BODY_RETRY_MAX} 예약, "
+            f"{BODY_RETRY_INTERVAL_MIN}분 뒤 다시 봄",
+            item["title"][:120])
+        return True
+
     for source, item in entries:
         maybe_poll_commands()
         if stop:
@@ -7449,7 +7534,14 @@ def run_once(dry_run=False):
         published_dt = item.get("published_dt")
         if cutoff and published_dt and published_dt < cutoff:
             funnel["old_skip"] += 1
+            body_retry.pop(item_id, None)
             seen[item_id] = datetime.now(timezone.utc).isoformat()
+            continue
+        retry_action, _retry_info = _body_retry_next(
+            body_retry.get(item_id), datetime.now(timezone.utc))
+        if retry_action == "wait":
+            # 원문 재시도 시각 전이라 이번 실행에서는 건드리지 않는다.
+            funnel["seen_skip"] += 1
             continue
         funnel["new_items"] += 1
         if published_dt:
@@ -7476,15 +7568,25 @@ def run_once(dry_run=False):
                     funnel, "general_only_examples",
                     f"{ex_tickers[0] if ex_tickers else '티커 미확인'} · "
                     f"{general} · {source} · {item['title'][:80]}")
+            if item.get("_body_fetch_failed") and hold_for_body_retry(
+                    item_id, source, item):
+                # 원문을 못 읽은 상태라 '강한 촉매 없음'으로 확정하지 않는다.
+                continue
             log("강한 촉매 없음", source, general or "감지 없음", item["title"][:120])
+            body_retry.pop(item_id, None)
             seen[item_id] = datetime.now(timezone.utc).isoformat()
             continue
         tickers = find_tickers(full_text, by_ticker, by_cik, item.get("cik", ""))
         if not tickers:
             funnel["no_ticker"] += 1
+            if item.get("_body_fetch_failed") and hold_for_body_retry(
+                    item_id, source, item):
+                continue
             log("티커 확인 불가", source, item["title"][:120])
+            body_retry.pop(item_id, None)
             seen[item_id] = datetime.now(timezone.utc).isoformat()
             continue
+        body_retry.pop(item_id, None)
         item_fully_processed = True
         for ticker in tickers:
             info = by_ticker.get(ticker, {})
@@ -8833,6 +8935,22 @@ def self_test():
     assert any("변동성 축소" in label for label in chart_labels)
     assert quiet_result["chart"]["chart_score"] >= 0
     assert COMMAND_HELP.index("0827 매집") < COMMAND_HELP.index("0827 급등")
+
+    # 원문 수집 실패 재시도: 확정하지 않고 간격을 두고 제한 횟수만 다시 본다
+    retry_now = datetime(2026, 12, 21, 9, 0, tzinfo=timezone.utc)
+    assert _body_retry_next(None, retry_now) == ("retry", 0)
+    retry_state, retry_ok = _body_retry_schedule(None, retry_now)
+    assert retry_ok and retry_state["attempts"] == 1
+    assert _body_retry_next(retry_state, retry_now)[0] == "wait"
+    assert _body_retry_next(
+        retry_state,
+        retry_now + timedelta(minutes=BODY_RETRY_INTERVAL_MIN))[0] == "retry"
+    for _ in range(BODY_RETRY_MAX - 1):
+        retry_state, retry_ok = _body_retry_schedule(retry_state, retry_now)
+        assert retry_ok
+    assert retry_state["attempts"] == BODY_RETRY_MAX
+    retry_state, retry_ok = _body_retry_schedule(retry_state, retry_now)
+    assert not retry_ok and retry_state is None
 
     # IEX 조기 신호: 최근 5분 vs 직전 60분 기준선, 강한 경우만 최대 +3점
     iex_now = datetime(2026, 12, 21, 15, 32, 30, tzinfo=timezone.utc)
