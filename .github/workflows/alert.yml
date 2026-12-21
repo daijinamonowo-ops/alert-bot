@@ -105,6 +105,25 @@ jobs:
                           cur[k] = max(cur.get(k, 0), v)
                       elif k == "telegram_offset":
                           cur[k] = max(cur.get(k, 0), v)
+                      elif k == "globenewswire" and isinstance(v, dict) and isinstance(cur.get(k), dict):
+                          # 쿨다운은 뒤로 가지 않게 단조 병합한다.
+                          merged = dict(cur[k])
+                          for kk in ("last_attempt_at", "cooldown_until", "last_success_at"):
+                              vals = [x for x in (merged.get(kk), v.get(kk)) if x]
+                              if vals:
+                                  merged[kk] = max(vals)
+                          if merged.get("last_success_at") and merged.get("cooldown_until") and merged["last_success_at"] > merged["cooldown_until"]:
+                              merged["cooldown_until"] = None
+                              merged["consecutive_blocks"] = 0
+                          else:
+                              merged["consecutive_blocks"] = max(int(cur[k].get("consecutive_blocks") or 0), int(v.get("consecutive_blocks") or 0))
+                          feeds = dict(cur[k].get("feeds") or {})
+                          for url, info in (v.get("feeds") or {}).items():
+                              if isinstance(info, dict) and info.get("last_attempt_at", "") >= (feeds.get(url) or {}).get("last_attempt_at", ""):
+                                  feeds[url] = info
+                          if feeds:
+                              merged["feeds"] = feeds
+                          cur[k] = merged
                       elif isinstance(v, dict) and isinstance(cur.get(k), dict):
                           merged = dict(cur[k]); merged.update(v); cur[k] = merged
                       else:
