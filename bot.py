@@ -2594,6 +2594,18 @@ def get_alpaca_info(ticker, fast=False):
     try:
         snap = _alpaca_get(f"/v2/stocks/{symbol}/snapshot?feed=iex")
         latest = snap.get("latestTrade") or {}
+        # IEX 체결이 오래됐으면 전체시장(SIP, 15분 지연) 최신 체결을 쓴다.
+        try:
+            iex_t = parse_datetime(str(latest.get("t") or ""))
+            if iex_t is None or (datetime.now(timezone.utc) - iex_t).total_seconds() > 900:
+                sip_snap = _alpaca_get(f"/v2/stocks/{symbol}/snapshot?feed=sip")
+                sip_latest = sip_snap.get("latestTrade") or {}
+                sip_t = parse_datetime(str(sip_latest.get("t") or ""))
+                if sip_latest.get("p") and (iex_t is None or (sip_t and sip_t > iex_t)):
+                    snap = sip_snap
+                    latest = sip_latest
+        except Exception:
+            pass
         daily = snap.get("dailyBar") or {}
         prev_daily = snap.get("prevDailyBar") or {}
         info["price"] = latest.get("p") or daily.get("c")
