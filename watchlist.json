@@ -34,6 +34,17 @@
     "source": "SEC 공시 (6-K)",
     "title": "6-K - Amber International Holding Ltd (0001697818) (Filer)"
   },
+  "ANNA": {
+    "added_at": "2026-12-21T11:24:54.355024+00:00",
+    "catalysts": [
+      "인수·합병 확정 발표"
+    ],
+    "company": "AleAnna, Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1845123/000184512326000009/0001845123-26-000009-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - AleAnna, Inc. (0001845123) (Filer)"
+  },
   "APCX": {
     "added_at": "2026-12-18T22:17:01.644665+00:00",
     "catalysts": [
