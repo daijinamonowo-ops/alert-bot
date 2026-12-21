@@ -1736,6 +1736,7 @@ def get_alpaca_info(ticker):
         prev_daily = snap.get("prevDailyBar") or {}
         info["price"] = latest.get("p") or daily.get("c")
         info["volume"] = daily.get("v")
+        info["iex_volume"] = daily.get("v")
         info["prev_close"] = prev_daily.get("c")
         info["prev_volume"] = prev_daily.get("v")
         info["day_high"] = daily.get("h")
@@ -1812,6 +1813,17 @@ def get_alpaca_info(ticker):
             info["sip_avg_volume"] = sum(sip_volumes) / len(sip_volumes)
     except Exception as e:
         log("수집 실패", "Alpaca SIP 평균거래량", ticker, repr(e))
+    try:
+        iex_data = _alpaca_get(
+            f"/v2/stocks/{symbol}/bars?timeframe=1Day&start={(datetime.now(timezone.utc)-timedelta(days=45)).strftime('%Y-%m-%d')}"
+            f"&limit=25&feed=iex&sort=desc"
+        )
+        today_et2 = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+        iex_vols = [float(b["v"]) for b in (iex_data.get("bars") or []) if b.get("v") is not None and not str(b.get("t","")).startswith(today_et2)][:20]
+        if iex_vols and info.get("iex_volume") is not None:
+            info["iex_ratio"] = float(info["iex_volume"]) / (sum(iex_vols)/len(iex_vols))
+    except Exception:
+        pass
     if info.get("sip_volume") is not None and info.get("sip_avg_volume"):
         # 전체시장 거래량끼리 비교(15분 지연). IEX 오늘 거래량과 섞지 않는다.
         info["ratio"] = float(info["sip_volume"]) / float(info["sip_avg_volume"])
@@ -1973,6 +1985,8 @@ def compute_trader_indicators(market, float_shares=None, shares_outstanding=None
     volume = market.get("volume")
     if market.get("ratio") is not None:
         ind["rvol20"] = float(market["ratio"])
+    if market.get("iex_ratio") is not None:
+        ind["iex_ratio"] = float(market["iex_ratio"])
     if market.get("prev_ratio") is not None:
         ind["rvol_prev"] = float(market["prev_ratio"])
     if price and volume:
@@ -5268,9 +5282,16 @@ def _imminent_breakout(row):
         return False, reasons
     reasons.append(f"20일 박스 {chart['box_position_pct']:.0f}% 지점 · 저항까지 {float(resistance):+.1f}%")
     rvol = ind.get("rvol20")
-    if rvol is None or not (1.5 <= float(rvol) <= 6):
+    iex_rvol = ind.get("iex_ratio")
+    sip_ok = rvol is not None and 1.5 <= float(rvol) <= 6
+    early_ok = (iex_rvol is not None and float(iex_rvol) >= 2
+                and rvol is not None and float(rvol) >= 1)
+    if not (sip_ok or early_ok):
         return False, reasons
-    reasons.append(f"RVOL {float(rvol):.2f}x로 거래량 증가 시작")
+    if early_ok and not sip_ok:
+        reasons.append(f"실시간 거래량 급증(IEX RVOL {float(iex_rvol):.2f}x), 전체시장 RVOL {float(rvol):.2f}x")
+    else:
+        reasons.append(f"RVOL {float(rvol):.2f}x로 거래량 증가 시작")
     rsi = chart.get("rsi")
     if rsi is None or not (45 <= float(rsi) <= 72):
         return False, reasons
