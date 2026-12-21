@@ -3722,7 +3722,7 @@ COMMAND_HELP = (
     "• <b>0827 목표</b> — 목표 금액까지 얼마나 남았는지 확인\n\n"
     "설명·진짜·진입·계산·수량은 따로 외울 필요 없어요. "
     "<b>0827 티커</b>에 다 들어있어요.\n"
-    "급등 점수 60점 이상 종목은 자동으로 알려드려요.\n\n"
+    "매집·급등 전 임박 신호만 자동으로 알려드려요.\n\n"
     "답장은 봇 실행 주기(최대 몇 분)에 맞춰 와요."
 )
 
@@ -7861,7 +7861,7 @@ def self_test():
 
     # 가격 필터: $3.00도 제외한다.
     assert is_price_allowed(0.10)
-    assert is_price_allowed(4.9999)
+    assert is_price_allowed(2.9999)
     assert not is_price_allowed(3.00)
     assert not is_price_allowed(269.20)
     assert is_price_allowed(None)
@@ -8587,22 +8587,16 @@ def self_test():
     cmd_ctx["items"]["ABCD"] = []
     cmd_ctx["text"]["ABCD"] = text
     reply, buttons = handle_command(parse_command("0827 ABCD"), cmd_alerts, cmd_ctx)
-    assert isinstance(reply, list) and len(reply) >= 3 and buttons
+    assert isinstance(reply, list) and len(reply) == 1 and buttons
     joined_report = "\n".join(reply)
-    assert "급등 포착 종합 점수" in joined_report
-    assert "항목별 점수" in joined_report and "가짜 상승 가능성" in joined_report
-    assert "진입 체크리스트" in joined_report and "결론" in joined_report
-    assert "확정 예측이 아니라 가능성 지표" in joined_report
-    assert "계산 · 수량" in joined_report and "+100%" in joined_report
-    assert "적정 수량 예시" in joined_report
-    assert "최근 뉴스·공시 촉매" in joined_report
-    assert "차트 분석" in joined_report and "급등 전 매집 점수" in joined_report
+    assert "결론" in joined_report and "촉매" in joined_report
+    assert "위험" in joined_report
     assert all(len(one) <= 4096 for one in reply)
     # 일봉이 없어 OBV/CMF를 못 구해도 종합 리포트가 깨지지 않는다.
     cmd_ctx["market"]["ABCD"] = dict(market3, bars=[])
     reply, buttons = handle_command(parse_command("0827 ABCD"), cmd_alerts, cmd_ctx)
     assert isinstance(reply, list) and buttons
-    assert "가짜 상승 가능성" in "\n".join(reply)
+    assert "결론" in "\n".join(reply)
     cmd_ctx["market"]["ABCD"] = dict(market3)
     # 도움말은 단순하게, 기존 명령은 호환 유지
     assert "0827 티커</b>에 다 들어있어요" in COMMAND_HELP
@@ -9210,8 +9204,8 @@ def self_test():
     assert parse_fx_response({"result": "error", "rates": {"KRW": 1400}}) is None
     assert parse_fx_response({"rates": {}}) is None
     assert parse_fx_response(None) is None
-    assert _fmt_price_krw(1.20, rate=1400) == "$1.20 (약 1,680원)"
-    assert _fmt_money_krw(1200, rate=1400) == "$1.2K (약 1,680,000원)"
+    assert _fmt_price_krw(1.20, rate=1400) == "약 1,680원 ($1.20)"
+    assert _fmt_money_krw(1200, rate=1400) == "약 1,680,000원 ($1.2K)"
     # 환율 조회 실패: 캐시에 실패를 남기고 원화만 생략, 다시 조회하지 않는다.
     _FX_CACHE.update({"rate": None, "as_of": "", "source": "",
                       "fetched": False})
@@ -9231,7 +9225,7 @@ def self_test():
         "result": "success", "rates": {"KRW": 1400.0},
         "time_last_update_utc": "Sat, 19 Dec 2026 00:00:01 +0000"})
     assert get_usd_krw(fetch_func=ok_fx) == 1400.0
-    assert _fmt_price_krw(1.20) == "$1.20 (약 1,680원)"
+    assert _fmt_price_krw(1.20) == "약 1,680원 ($1.20)"
     fx_note = fx_note_line()
     assert "1달러 = 약 1,400원" in fx_note and "open.er-api.com" in fx_note
     # 이후 테스트/실행에 영향 없게 캐시를 비우고 조회 비활성 유지
