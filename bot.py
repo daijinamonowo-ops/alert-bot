@@ -3785,13 +3785,9 @@ def fake_rise_assessment(market, indicators=None):
     score = 0
     reasons = []
     change = market.get("change_pct")
-    if not (ind.get("obv_divergence") or ind.get("obv_up")):
-        return False, reasons
-    reasons.append("OBV 다이버전스: 가격은 조용한데 OBV 상승" if ind.get("obv_divergence") else "OBV 상승 추세")
-    cmf = ind.get("cmf")
-    if cmf is None or float(cmf) <= 0:
-        return False, reasons
-    reasons.append(f"CMF {float(cmf):+.2f}로 매수 자금 유입")
+    # OBV/CMF가 없거나 약해도 평가를 중단하지 않는다. 분산 등 나머지
+    # 신호로 판정하고, OBV 상승·CMF 유입 같은 긍정 문구는 가짜 상승
+    # 근거에 섞지 않는다.
     rvol = ind.get("rvol20")
     if ind.get("distribution"):
         score += 35
@@ -8269,6 +8265,19 @@ def self_test():
     assert fake_score < 20 and fake_label == "낮음"
     fake_score4, fake_label4, fake_reasons4 = fake_rise_assessment(market4, ind4)
     assert fake_score4 >= 40 and fake_reasons4
+    # OBV/CMF가 없어도 평가는 중단되지 않고 항상 3개를 반환한다.
+    # (0827 mtek에서 2개 반환으로 종합 리포트가 깨졌던 버그 회귀 방지)
+    ind_no_flow = dict(ind4, obv_up=False, obv_divergence=False, cmf=None)
+    fake_score5, fake_label5, fake_reasons5 = fake_rise_assessment(
+        market4, ind_no_flow)
+    assert fake_score5 >= 40 and fake_label5 in ("높음", "매우 높음")
+    assert any("Distribution" in reason for reason in fake_reasons5)
+    assert not any("OBV 상승" in reason or "매수 자금 유입" in reason
+                   for reason in fake_reasons5)
+    ind_neg_cmf = dict(ind4, obv_up=True, obv_divergence=False, cmf=-0.2)
+    fake_score6, _, fake_reasons6 = fake_rise_assessment(market4, ind_neg_cmf)
+    assert fake_score6 >= 40
+    assert any("자금 유출" in reason for reason in fake_reasons6)
 
     # 진입 체크리스트 등급
     entry_score, entry_grade, entry_checks = entry_checklist(
@@ -8331,6 +8340,12 @@ def self_test():
     assert "최근 뉴스·공시 촉매" in joined_report
     assert "차트 분석" in joined_report and "급등 전 매집 점수" in joined_report
     assert all(len(one) <= 4096 for one in reply)
+    # 일봉이 없어 OBV/CMF를 못 구해도 종합 리포트가 깨지지 않는다.
+    cmd_ctx["market"]["ABCD"] = dict(market3, bars=[])
+    reply, buttons = handle_command(parse_command("0827 ABCD"), cmd_alerts, cmd_ctx)
+    assert isinstance(reply, list) and buttons
+    assert "가짜 상승 가능성" in "\n".join(reply)
+    cmd_ctx["market"]["ABCD"] = dict(market3)
     # 도움말은 단순하게, 기존 명령은 호환 유지
     assert "0827 티커</b>에 다 들어있어요" in COMMAND_HELP
     assert "설명 ABCD" not in COMMAND_HELP
