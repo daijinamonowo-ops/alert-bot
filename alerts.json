@@ -2,7 +2,7 @@
   "accumulation_alerts": {
     "ATER": "2026-12-18"
   },
-  "accumulation_last_scan": "2026-12-21T13:06:20.407103+00:00",
+  "accumulation_last_scan": "2026-12-21T13:11:22.747441+00:00",
   "body_retry": {
     "20261217352359en": {
       "attempts": 3,
@@ -30,9 +30,9 @@
       "updated": "2026-12-21T12:43:43.454014+00:00"
     },
     "20261220830146en": {
-      "attempts": 1,
-      "next_retry": "2026-12-21T13:11:01.708873+00:00",
-      "updated": "2026-12-21T12:41:01.708873+00:00"
+      "attempts": 2,
+      "next_retry": "2026-12-21T13:42:00.750182+00:00",
+      "updated": "2026-12-21T13:12:00.750182+00:00"
     },
     "20261221004962en": {
       "attempts": 3,
@@ -78,6 +78,11 @@
       "attempts": 1,
       "next_retry": "2026-12-21T13:37:16.274599+00:00",
       "updated": "2026-12-21T13:07:16.274599+00:00"
+    },
+    "20261221142156en": {
+      "attempts": 1,
+      "next_retry": "2026-12-21T13:39:48.806941+00:00",
+      "updated": "2026-12-21T13:09:48.806941+00:00"
     },
     "20261221151660en": {
       "attempts": 2,
@@ -264,6 +269,11 @@
       "next_retry": "2026-12-21T13:22:35.220646+00:00",
       "updated": "2026-12-21T12:52:35.220646+00:00"
     },
+    "20261221848395en": {
+      "attempts": 1,
+      "next_retry": "2026-12-21T13:39:48.774346+00:00",
+      "updated": "2026-12-21T13:09:48.774346+00:00"
+    },
     "20261221854998en": {
       "attempts": 2,
       "next_retry": "2026-12-21T13:33:27.821466+00:00",
@@ -326,7 +336,7 @@
     }
   },
   "commands_pinned_v1": true,
-  "counter": 160,
+  "counter": 161,
   "globenewswire": {
     "consecutive_blocks": 3,
     "cooldown_until": "2026-12-21T14:52:31.676471+00:00",
@@ -527,6 +537,7 @@
     "headline|6 k lion group holding ltd 0001806524 filer|LGHL": "2026-12-21T13:02:34.428767+00:00",
     "headline|6 k new found gold corp 0001840616 filer|NFGC": "2026-12-21T12:00:16.992695+00:00",
     "headline|8 k aleanna inc 0001845123 filer|ANNA": "2026-12-21T11:24:40.805647+00:00",
+    "headline|8 k asp isotopes inc 0001921865 filer|ASPI": "2026-12-21T13:08:01.982415+00:00",
     "headline|8 k definitive healthcare corp 0001861795 filer|DH": "2026-12-21T12:02:48.254694+00:00",
     "headline|8 k eledon pharmaceuticals inc 0001404281 filer|ELDN": "2026-12-21T11:19:50.386098+00:00",
     "headline|hepsiburada announces intent to delist american depositary shares from nasdaq and deregister with the sec|HEPS": "2026-12-19T00:47:44.104927+00:00",
@@ -615,6 +626,8 @@
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-503799|ELDN|detail": "2026-12-21T11:20:04.712290+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-503982|DH": "2026-12-21T12:02:48.254694+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-503982|DH|detail": "2026-12-21T12:03:05.397551+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001193125-26-504395|ASPI": "2026-12-21T13:08:01.982415+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001193125-26-504395|ASPI|detail": "2026-12-21T13:08:19.820776+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001206774-26-000645|TRNS": "2026-12-18T22:18:11.514123+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-130668|MNY": "2026-12-18T22:29:57.259231+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-130690|TKLF": "2026-12-18T22:29:39.836751+00:00",

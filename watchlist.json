@@ -94,6 +94,17 @@
     "source": "SEC 공시",
     "title": "8-K - Aptevo Therapeutics Inc. (0001671584) (Filer)"
   },
+  "ASPI": {
+    "added_at": "2026-12-21T13:08:20.225293+00:00",
+    "catalysts": [
+      "상장폐지 결정 철회·상장 유지"
+    ],
+    "company": "ASP Isotopes Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1921865/000119312526504395/0001193125-26-504395-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - ASP Isotopes Inc. (0001921865) (Filer)"
+  },
   "ASTI": {
     "added_at": "2026-12-18T22:18:18.762653+00:00",
     "catalysts": [
