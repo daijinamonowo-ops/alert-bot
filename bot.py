@@ -1717,6 +1717,167 @@ def _alpaca_get(path):
     return json.loads(raw)
 
 
+# IEX 조기 신호: 최근 5분 IEX 거래량을 직전 60분 IEX 거래량 기준선과 비교한다.
+# 전체시장 거래량이 아니므로 강한 경우에만 매집 점수에 최대 +3점 보너스로 반영한다.
+IEX_EARLY_MIN_RATIO = 2.5
+IEX_EARLY_MIN_VOLUME = 10000.0
+IEX_EARLY_MIN_DOLLAR_VOLUME = 5000.0
+IEX_EARLY_MIN_BASELINE = 1000.0
+IEX_EARLY_MAX_BONUS = 3.0
+
+
+def _parse_bar_time(value):
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def compute_iex_early_signal(bars, now=None, price=None):
+    """1분 IEX 봉으로 최근 5분 거래량 배율을 계산한다.
+
+    최근 구간은 진행 중인 분을 제외한 마지막 완료 5분, 기준선은 그 직전
+    60분을 5분 구간 12개로 나눈 거래량의 중앙값이다. 자료가 오래됐거나
+    기준선이 불안정하면 빈 dict를 돌려줘 표시와 보너스를 모두 생략한다.
+    """
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    recent_end = now.replace(second=0, microsecond=0)
+    recent_start = recent_end - timedelta(minutes=5)
+    baseline_start = recent_start - timedelta(minutes=60)
+    recent_volume = 0.0
+    recent_dollar = 0.0
+    recent_trades = 0.0
+    recent_minutes = 0
+    baseline_buckets = [0.0] * 12
+    baseline_minutes = 0
+    latest = None
+    for bar in bars or []:
+        if not isinstance(bar, dict):
+            continue
+        when = _parse_bar_time(bar.get("t"))
+        try:
+            volume = float(bar.get("v"))
+        except (TypeError, ValueError):
+            continue
+        if when is None or volume < 0:
+            continue
+        if latest is None or when > latest:
+            latest = when
+        if recent_start <= when < recent_end:
+            recent_volume += volume
+            recent_minutes += 1
+            try:
+                recent_trades += float(bar.get("n") or 0)
+            except (TypeError, ValueError):
+                pass
+            try:
+                vwap = float(bar.get("vw"))
+            except (TypeError, ValueError):
+                vwap = float(price) if price else 0.0
+            recent_dollar += volume * vwap
+        elif baseline_start <= when < recent_start:
+            idx = int((when - baseline_start).total_seconds() // 300)
+            if 0 <= idx < 12:
+                baseline_buckets[idx] += volume
+                baseline_minutes += 1
+    if latest is None or latest < recent_end - timedelta(minutes=7):
+        return {}
+    # 장 시작 직후나 거래가 거의 없는 종목은 기준선이 불안정하므로 생략한다.
+    if recent_minutes < 3 or baseline_minutes < 24:
+        return {}
+    # 기준선 구간이 같은 미국 동부 날짜여야 한다(전날 마감과 섞지 않음).
+    et = ZoneInfo("America/New_York")
+    if baseline_start.astimezone(et).date() != recent_end.astimezone(et).date():
+        return {}
+    ordered = sorted(baseline_buckets)
+    baseline = (ordered[5] + ordered[6]) / 2.0
+    if baseline < IEX_EARLY_MIN_BASELINE or recent_volume <= 0:
+        return {}
+    if recent_dollar <= 0 and price:
+        recent_dollar = recent_volume * float(price)
+    return {
+        "iex_early_ratio": recent_volume / baseline,
+        "iex_early_volume": recent_volume,
+        "iex_early_dollar_volume": recent_dollar,
+        "iex_early_baseline": baseline,
+        "iex_early_trades": recent_trades,
+    }
+
+
+def _iex_early_bonus(market, indicators=None):
+    """강한 IEX 조기 신호의 보너스(0~3점)를 판정한다. 조건 미달이면 None."""
+    market = market or {}
+    ind = indicators or {}
+    if ind.get("distribution"):
+        return None
+    try:
+        ratio = float(market.get("iex_early_ratio"))
+        volume = float(market.get("iex_early_volume"))
+        baseline = float(market.get("iex_early_baseline"))
+        change = float(market.get("change_pct"))
+    except (TypeError, ValueError):
+        return None
+    dollar = market.get("iex_early_dollar_volume")
+    try:
+        dollar = float(dollar) if dollar is not None else None
+    except (TypeError, ValueError):
+        dollar = None
+    if dollar is None and market.get("price"):
+        dollar = volume * float(market["price"])
+    trades = market.get("iex_early_trades")
+    try:
+        trades = float(trades) if trades is not None else None
+    except (TypeError, ValueError):
+        trades = None
+    if ratio < IEX_EARLY_MIN_RATIO:
+        return None
+    if volume < IEX_EARLY_MIN_VOLUME:
+        return None
+    if dollar is None or dollar < IEX_EARLY_MIN_DOLLAR_VOLUME:
+        return None
+    if baseline < IEX_EARLY_MIN_BASELINE:
+        return None
+    if trades is not None and trades < 20:
+        return None
+    # 이미 과열됐거나 급락 중인 종목에는 조기 신호 보너스를 주지 않는다.
+    if change >= 15 or change < -5:
+        return None
+    if ratio >= 5:
+        bonus = 3.0
+    elif ratio >= 3.5:
+        bonus = 2.0
+    else:
+        bonus = 1.0
+    return {
+        "ratio": ratio, "bonus": min(bonus, IEX_EARLY_MAX_BONUS),
+        "volume": volume, "dollar_volume": dollar, "baseline": baseline,
+    }
+
+
+def _apply_iex_early_bonus(score, bonus):
+    """100점 상한을 지키며 (최종 점수, 실제 반영 점수)를 돌려준다."""
+    score = max(0.0, min(100.0, float(score)))
+    applied = max(0.0, min(float(bonus or 0), 100.0 - score))
+    return round(score + applied, 1), round(applied, 1)
+
+
+def format_iex_early_line(result):
+    """매집 결과에 실제 반영된 IEX 조기 신호를 한 줄로 표시한다."""
+    early = (result or {}).get("iex_early") or {}
+    applied = early.get("applied_bonus")
+    ratio = early.get("ratio")
+    if not applied or ratio is None:
+        return ""
+    applied_text = f"{float(applied):g}"
+    return (f"⚡ IEX 조기 신호: 최근 5분 거래량 평소의 {float(ratio):.1f}배 "
+            f"(+{applied_text}점, IEX만, 전체 거래량 아님)")
+
+
 def get_alpaca_info(ticker):
     info = {
         "price": None, "volume": None, "avg_volume": None,
@@ -1724,6 +1885,9 @@ def get_alpaca_info(ticker):
         "sip_avg_volume": None, "prev_volume": None, "prev_ratio": None,
         "recent_volumes": [], "day_high": None, "day_low": None, "day_close": None,
         "day_open": None, "vwap": None, "bars": [],
+        "iex_early_ratio": None, "iex_early_volume": None,
+        "iex_early_dollar_volume": None, "iex_early_baseline": None,
+        "iex_early_trades": None,
     }
     if not ALPACA_API_KEY or not ALPACA_SECRET_KEY:
         info["note"] = "Alpaca 키가 설정되지 않아 확인 불가"
@@ -1822,6 +1986,30 @@ def get_alpaca_info(ticker):
         iex_vols = [float(b["v"]) for b in (iex_data.get("bars") or []) if b.get("v") is not None and not str(b.get("t","")).startswith(today_et2)][:20]
         if iex_vols and info.get("iex_volume") is not None:
             info["iex_ratio"] = float(info["iex_volume"]) / (sum(iex_vols)/len(iex_vols))
+    except Exception:
+        pass
+    try:
+        # 최근 5분 IEX 거래량 조기 신호(표시·최대 +3점 보너스용).
+        # 보너스 대상이 될 수 있는 종목만 조회해 API 호출을 아낀다.
+        # 실패하거나 기준선이 불안정하면 조용히 생략한다.
+        _price = float(info["price"]) if info.get("price") else None
+        _change = ((_price / float(info["prev_close"]) - 1) * 100
+                   if _price and info.get("prev_close") else None)
+        if not (_price and 0.10 <= _price < 5.00
+                and _change is not None and -5 <= _change < 15
+                and float(info.get("iex_volume") or 0) >= IEX_EARLY_MIN_VOLUME):
+            raise ValueError("IEX 조기 신호 조회 대상 아님")
+        minute_end = datetime.now(timezone.utc)
+        minute_start = minute_end - timedelta(minutes=90)
+        minute_data = _alpaca_get(
+            f"/v2/stocks/{symbol}/bars?timeframe=1Min"
+            f"&start={minute_start.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+            f"&end={minute_end.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+            f"&limit=200&feed=iex&sort=asc"
+        )
+        info.update(compute_iex_early_signal(
+            minute_data.get("bars") or [], now=minute_end,
+            price=info.get("price")))
     except Exception:
         pass
     if info.get("sip_volume") is not None and info.get("sip_avg_volume"):
@@ -3568,6 +3756,9 @@ def build_report_messages(ticker, ctx):
     chart = accum.get("chart") or chart_analysis(market)
     second += ["", "🕵️ <b>급등 전 매집 점수</b>",
                f"<b>{accum['score']:.1f}점 / 100 · {esc(accum['grade'])}</b>"]
+    iex_line = format_iex_early_line(accum)
+    if iex_line:
+        second.append(f"• {esc(iex_line)}")
     accum_reasons = _accumulation_reasons(accum, limit=4)
     if accum_reasons:
         second.extend(f"• {esc(reason)}" for reason in accum_reasons)
@@ -4869,6 +5060,14 @@ def accumulation_score(market, indicators=None, matches=None,
     available_max = sum(item[2] for item in components)
     normalized = (earned_total / available_max * 100) if available_max else 0.0
     score = max(0.0, min(100.0, normalized - sum(p[1] for p in penalties)))
+    # IEX 조기 신호는 기존 점수 산식을 바꾸지 않고, 강한 경우에만
+    # 정규화·패널티 뒤에 최대 +3점 보너스로 더한다(100점 상한 유지).
+    iex_early = _iex_early_bonus(market, ind)
+    if iex_early:
+        score, applied = _apply_iex_early_bonus(score, iex_early["bonus"])
+        iex_early = dict(iex_early, applied_bonus=applied)
+        if applied <= 0:
+            iex_early = None
     if score >= 75:
         grade = "강함"
     elif score >= 60:
@@ -4884,7 +5083,7 @@ def accumulation_score(market, indicators=None, matches=None,
         "components": components, "penalties": penalties,
         "excluded": excluded, "raw": round(earned_total, 1),
         "available_max": available_max, "normalized": round(normalized, 1),
-        "chart": chart,
+        "chart": chart, "iex_early": iex_early,
     }
 
 
@@ -5159,6 +5358,9 @@ def _format_accumulation_rows(scored, esc):
             f"{esc(change_text)} · 매집 점수 "
             f"<b>{result['score']:.1f}점 ({esc(result['grade'])})</b>"
         )
+        iex_line = format_iex_early_line(result)
+        if iex_line:
+            lines.append("   " + esc(iex_line))
         reasons = _accumulation_reasons(result)
         if reasons:
             lines.append("   " + esc(" · ".join(reasons[:2])))
@@ -5387,6 +5589,9 @@ def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
                 "<b>왜 곧 터질 것 같은지</b>",
             ]
             lines.extend("• " + esc0(r) for r in row.get("imminent_reasons") or [])
+            iex_line = format_iex_early_line(row["result"])
+            if iex_line:
+                lines.append("• " + esc0(iex_line))
             reasons = _accumulation_reasons(row["result"], limit=5)
             if reasons:
                 lines.extend(["", "<b>매집 근거</b>"])
@@ -7299,6 +7504,78 @@ def self_test():
     assert any("변동성 축소" in label for label in chart_labels)
     assert quiet_result["chart"]["chart_score"] >= 0
     assert COMMAND_HELP.index("0827 매집") < COMMAND_HELP.index("0827 급등")
+
+    # IEX 조기 신호: 최근 5분 vs 직전 60분 기준선, 강한 경우만 최대 +3점
+    iex_now = datetime(2026, 12, 21, 15, 32, 30, tzinfo=timezone.utc)
+    def iex_bars(baseline_per_min, recent_per_min):
+        bars = []
+        start = iex_now.replace(second=0, microsecond=0) - timedelta(minutes=65)
+        for i in range(65):
+            per_min = baseline_per_min if i < 60 else recent_per_min
+            bars.append({
+                "t": (start + timedelta(minutes=i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "v": per_min, "vw": 1.08, "n": 10,
+            })
+        return bars
+    iex_signal = compute_iex_early_signal(
+        iex_bars(2000, 10400), now=iex_now, price=1.08)
+    assert abs(iex_signal["iex_early_ratio"] - 5.2) < 1e-9, iex_signal
+    assert iex_signal["iex_early_volume"] == 52000
+    assert iex_signal["iex_early_baseline"] == 10000
+    # 신호 없음/데이터 없음/기준선 부족/오래된 데이터는 조용히 생략
+    weak_signal = compute_iex_early_signal(
+        iex_bars(2000, 2000), now=iex_now, price=1.08)
+    assert weak_signal["iex_early_ratio"] == 1.0
+    assert compute_iex_early_signal([], now=iex_now, price=1.08) == {}
+    assert compute_iex_early_signal(
+        iex_bars(100, 10000), now=iex_now, price=1.08) == {}
+    assert compute_iex_early_signal(
+        iex_bars(2000, 10400)[:20], now=iex_now, price=1.08) == {}
+    assert compute_iex_early_signal(
+        iex_bars(2000, 10400), now=iex_now + timedelta(minutes=20),
+        price=1.08) == {}
+    iex_market = dict(quiet_market, **iex_signal)
+    assert _iex_early_bonus(iex_market, quiet_ind)["bonus"] == 3
+    assert _iex_early_bonus(dict(iex_market, **weak_signal), quiet_ind) is None
+    # 배율 단계 경계: 2.5배 +1, 3.5배 +2, 5배 +3, 그 아래 0
+    for ratio, expected in ((2.49, None), (2.5, 1), (3.49, 1),
+                            (3.5, 2), (4.99, 2), (5.0, 3), (20.0, 3)):
+        tier = _iex_early_bonus(
+            dict(iex_market, iex_early_ratio=ratio), quiet_ind)
+        assert (tier["bonus"] if tier else None) == expected, (ratio, tier)
+    # 최소 거래량·거래대금·기준선·체결 수 가드
+    assert _iex_early_bonus(
+        dict(iex_market, iex_early_volume=9999), quiet_ind) is None
+    assert _iex_early_bonus(
+        dict(iex_market, iex_early_dollar_volume=4999), quiet_ind) is None
+    assert _iex_early_bonus(
+        dict(iex_market, iex_early_baseline=999), quiet_ind) is None
+    assert _iex_early_bonus(
+        dict(iex_market, iex_early_trades=19), quiet_ind) is None
+    # 분배 신호와 가격 과열·급락 시 보너스 차단
+    assert _iex_early_bonus(
+        iex_market, dict(quiet_ind, distribution=True)) is None
+    assert _iex_early_bonus(
+        dict(iex_market, change_pct=15.0), quiet_ind) is None
+    assert _iex_early_bonus(
+        dict(iex_market, change_pct=14.9), quiet_ind)["bonus"] == 3
+    assert _iex_early_bonus(
+        dict(iex_market, change_pct=-5.1), quiet_ind) is None
+    # 매집 점수에 실제 반영되고 100점을 넘지 않는다.
+    iex_result = accumulation_score(iex_market, quiet_ind, matches, [])
+    assert iex_result["iex_early"]["applied_bonus"] == 3
+    assert abs(iex_result["score"] - quiet_result["score"] - 3) < 0.05
+    assert "최근 5분 거래량 평소의 5.2배 (+3점, IEX만" in \
+        format_iex_early_line(iex_result)
+    dist_iex_result = accumulation_score(
+        iex_market, dict(quiet_ind, distribution=True), matches, [])
+    assert dist_iex_result["iex_early"] is None
+    hot_iex_result = accumulation_score(
+        dict(iex_market, change_pct=15.0), quiet_ind, matches, [])
+    assert hot_iex_result["iex_early"] is None
+    assert _apply_iex_early_bonus(99, 3) == (100.0, 1.0)
+    assert _apply_iex_early_bonus(100, 3) == (100.0, 0.0)
+    assert format_iex_early_line(quiet_result) == ""
 
     overhang_result = accumulation_score(
         quiet_market, quiet_ind, matches, [("워런트 행사가", 1.15)])
