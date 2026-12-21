@@ -4240,7 +4240,7 @@ ACCUM_LIST_MAX_SCORED = int(os.environ.get("ACCUM_LIST_MAX_SCORED", "15"))
 ACCUM_LIST_MAX_LOOKUPS = int(os.environ.get("ACCUM_LIST_MAX_LOOKUPS", "50"))
 ACCUM_LIST_TIME_LIMIT = float(os.environ.get("ACCUM_LIST_TIME_LIMIT", "90"))
 ACCUM_AUTO_THRESHOLD = float(os.environ.get("ACCUM_AUTO_THRESHOLD", "70"))
-ACCUM_AUTO_INTERVAL = float(os.environ.get("ACCUM_AUTO_INTERVAL", "1800"))
+ACCUM_AUTO_INTERVAL = float(os.environ.get("ACCUM_AUTO_INTERVAL", "600"))
 ACCUM_WATCHLIST_MAX_AGE_DAYS = float(os.environ.get("ACCUM_WATCHLIST_MAX_AGE_DAYS", "14"))
 # 촉매는 매집 알림에 참고로 첨부하되 점수 반영은 작게 제한한다.
 ACCUM_CATALYST_MAX_POINTS = 2.0
@@ -5213,6 +5213,54 @@ def build_accumulation_list_message(ctx, candidates=None, watchlist=None,
     return message, _toss_buttons(scored[0]["ticker"])
 
 
+def _imminent_breakout(row):
+    """매집 중 곧 터질 것 같은 종목만 엄격하게 거른다.
+
+    모든 조건을 다 통과해야 한다: 매집 80점 이상, 차트 70점 이상,
+    아직 크게 안 오름(-3~+12%), 저항 6% 이내·박스 상단, RVOL 1.5~6배,
+    RSI 45~72, MACD 우위, 변동성 축소, 분산·큰 희석 오버행 없음.
+    """
+    result = row.get("result") or {}
+    chart = result.get("chart") or {}
+    market = row.get("market") or {}
+    ind = row.get("indicators") or {}
+    reasons = []
+    if result.get("score", 0) < 80:
+        return False, reasons
+    reasons.append(f"매집 점수 {result['score']:.1f}점")
+    if chart.get("chart_score", 0) < 70:
+        return False, reasons
+    reasons.append(f"차트 {chart['chart_score']:.0f}점 · {chart.get('conclusion','')}")
+    change = market.get("change_pct")
+    if change is None or not (-3 <= float(change) <= 12):
+        return False, reasons
+    reasons.append(f"당일 {float(change):+.1f}%로 아직 급등 전")
+    resistance = chart.get("resistance_distance_pct")
+    if resistance is None or float(resistance) > 6:
+        return False, reasons
+    if chart.get("box_position_pct", 0) < 65:
+        return False, reasons
+    reasons.append(f"20일 박스 {chart['box_position_pct']:.0f}% 지점 · 저항까지 {float(resistance):+.1f}%")
+    rvol = ind.get("rvol20")
+    if rvol is None or not (1.5 <= float(rvol) <= 6):
+        return False, reasons
+    reasons.append(f"RVOL {float(rvol):.2f}x로 거래량 증가 시작")
+    rsi = chart.get("rsi")
+    if rsi is None or not (45 <= float(rsi) <= 72):
+        return False, reasons
+    reasons.append(f"RSI {float(rsi):.0f}로 과열 아님")
+    if not (chart.get("macd_hist_rising") or chart.get("macd_above_signal")):
+        return False, reasons
+    reasons.append("MACD 히스토그램 상승 중" if chart.get("macd_hist_rising") else "MACD 시그널 위")
+    if not (chart.get("bb_squeeze") or (chart.get("atr_contraction") is not None and float(chart["atr_contraction"]) <= 0.9)):
+        return False, reasons
+    reasons.append("볼린저 스퀴즈" if chart.get("bb_squeeze") else f"ATR 축소 {float(chart['atr_contraction']):.2f}x")
+    for kind, penalty, detail in result.get("penalties") or []:
+        if "Distribution" in kind or penalty >= 12:
+            return False, reasons
+    return True, reasons
+
+
 def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
                               send_func=None, now=None, scored=None,
                               fetch_func=None, market_func=None,
@@ -5254,14 +5302,84 @@ def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
     if not isinstance(sent_map, dict):
         sent_map = {}
         alerts["accumulation_alerts"] = sent_map
+    imminent_map = alerts.get("imminent_alerts")
+    if not isinstance(imminent_map, dict):
+        imminent_map = {}
+        alerts["imminent_alerts"] = imminent_map
+    imminent = []
+    for row in scored:
+        ok, reasons = _imminent_breakout(row)
+        if ok and imminent_map.get(row["ticker"]) != today:
+            row["imminent_reasons"] = reasons
+            imminent.append(row)
+    imminent_tickers = {row["ticker"] for row in imminent}
     qualifying = [
         row for row in scored
         if row["result"]["score"] >= ACCUM_AUTO_THRESHOLD
         and sent_map.get(row["ticker"]) != today
+        and row["ticker"] not in imminent_tickers
     ]
-    if not qualifying:
+    if not qualifying and not imminent:
         return 0
-    _attach_recent_catalysts(ctx, qualifying, catalyst_func=catalyst_func)
+    _attach_recent_catalysts(ctx, imminent + qualifying, catalyst_func=catalyst_func)
+    sent_total = 0
+    if imminent:
+        esc0 = lambda value: html.escape(str(value or ""))
+        for row in imminent:
+            market = row["market"]
+            chart = row["result"].get("chart") or {}
+            toss_url = html.escape(toss_stock_url(row["ticker"]), quote=True)
+            lines = [
+                "🚀 <b>급등 포착 · 급등 전 임박 신호</b>",
+                "",
+                f"<b>{esc0(row['ticker'])}</b> · {esc0(row['company'])} "
+                f"(<a href=\"{toss_url}\">토스</a>)",
+                f"{esc0(row['exchange'])} · {_fmt_price_krw(market['price'])} · "
+                f"당일 {float(market.get('change_pct') or 0):+.1f}%",
+                "",
+                "<b>왜 곧 터질 것 같은지</b>",
+            ]
+            lines.extend("• " + esc0(r) for r in row.get("imminent_reasons") or [])
+            reasons = _accumulation_reasons(row["result"], limit=5)
+            if reasons:
+                lines.extend(["", "<b>매집 근거</b>"])
+                lines.extend("• " + esc0(r) for r in reasons)
+            if chart:
+                lines.extend(["", "<b>차트 자세히</b>"])
+                lines.extend("• " + esc0(line) for line in chart_summary_lines(chart))
+                if chart.get("ema20"):
+                    lines.append(f"• 무효화 기준: EMA20 {_fmt_price(chart['ema20'])} 아래로 밀리면 신호 약해짐")
+            catalyst = row.get("catalyst")
+            lines.append("")
+            if catalyst:
+                labels = " · ".join(catalyst.get("labels") or ["촉매 감지"])
+                lines.append(f"📰 촉매: {esc0(labels)} — {esc0(catalyst.get('reason',''))}")
+                link = catalyst.get("link") or ""
+                if link:
+                    lines.append(f'   <a href="{html.escape(link, quote=True)}">원문 보기</a>')
+            else:
+                lines.append("📰 최근 촉매 공시·뉴스 없음 (차트·거래량 신호만으로 포착)")
+            lines.extend(["", "확정이 아니라 엄격한 조건을 다 통과한 임박 후보예요. 자세히 보려면 <b>0827 " + esc0(row["ticker"]) + "</b>라고 보내주세요."])
+            message = "\n".join(lines)
+            if len(message) > 4096:
+                message = message[:4090].rstrip() + "…"
+            if dry_run:
+                log("DRY-RUN 급등 포착(급등 전) 예정", row["ticker"])
+                print(message)
+                sent_total += 1
+                continue
+            send = send_func or send_telegram
+            try:
+                send(message, _toss_buttons(row["ticker"]))
+            except Exception as e:
+                log("급등 포착(급등 전) 전송 실패", repr(e))
+                continue
+            imminent_map[row["ticker"]] = today
+            sent_map[row["ticker"]] = today
+            sent_total += 1
+            log("급등 포착(급등 전) 발송", row["ticker"])
+    if not qualifying:
+        return sent_total
     esc = lambda value: html.escape(str(value or ""))
     lines = [
         "🕵️ <b>매집 포착 알림 · 급등 전 신호</b>",
@@ -5283,19 +5401,19 @@ def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
         log("DRY-RUN 매집 알림 예정",
             ", ".join(row["ticker"] for row in qualifying))
         print(message)
-        return len(qualifying)
+        return sent_total + len(qualifying)
     send = send_func or send_telegram
     try:
         send(message, _toss_buttons(qualifying[0]["ticker"]))
     except Exception as e:
         log("매집 알림 전송 실패", repr(e))
-        return 0
+        return sent_total
     for row in qualifying:
         sent_map[row["ticker"]] = today
     log("매집 알림 발송",
         ", ".join(f"{row['ticker']} {row['result']['score']:.1f}점"
                   for row in qualifying))
-    return len(qualifying)
+    return sent_total + len(qualifying)
 
 
 def handle_command(command, alerts, ctx):
@@ -6103,14 +6221,8 @@ def run_once(dry_run=False):
             log("매집 알림", f"{accum_fired}건 발송")
     except Exception as e:
         log("매집 자동 스캔 실패", repr(e))
-    try:
-        surge_ctx = _command_context(by_ticker, by_cik, watchlist)
-        surge_fired = check_surge_alerts(
-            alerts, surge_ctx, dry_run=dry_run)
-        if surge_fired:
-            log("급등 알림", f"{surge_fired}건 발송")
-    except Exception as e:
-        log("급등 자동 스캔 실패", repr(e))
+    # 급등 자동 알림은 끔: 이미 오른 뒤에 와서 늦음.
+    # 급등 전 매집 자동 알림만 켜고, 0827 급등 명령은 그대로 둠.
     if not dry_run:
         persist()
 
