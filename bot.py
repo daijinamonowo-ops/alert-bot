@@ -158,9 +158,9 @@ CATALYST_RULES = [
     ("임상/FDA", "임상 4상 관련 발표", r"phase 4\b|phase iv\b", False),
     ("임상/FDA", "FDA 승인·허가", r"fda (approval|approved|clears|clearance|grants|authoriz)|approved by the (u\.?s\.? )?fda|510\(k\) clearance", True),
     ("임상/FDA", "FDA 신청 접수·심사", r"fda (accepts|accepted|acceptance)|nda (accepted|acceptance|submitted)|bla (accepted|acceptance|submitted)|pdufa", True),
-    ("임상/FDA", "Fast Track 지정", r"(granted|received|announces?|obtains?).{0,60}fast track|fast track designation (granted|received|for)", True),
-    ("임상/FDA", "Breakthrough Therapy 지정", r"breakthrough therapy designation|granted breakthrough", True),
-    ("임상/FDA", "Orphan Drug 지정", r"orphan drug designation|granted orphan", True),
+    ("임상/FDA", "Fast Track 지정", r"(granted|received|obtains?|awarded).{0,60}fast track|fast track designation (was |has been )?(granted|received|awarded)|announces? (the )?(receipt|grant) of.{0,40}fast track|fda grants? fast track", True),
+    ("임상/FDA", "Breakthrough Therapy 지정", r"(granted|received|obtains?|awarded).{0,60}breakthrough therapy|breakthrough therapy designation (was |has been )?(granted|received|awarded)|fda grants? breakthrough", True),
+    ("임상/FDA", "Orphan Drug 지정", r"(granted|received|obtains?|awarded).{0,60}orphan drug|orphan drug designation (was |has been )?(granted|received|awarded)|fda grants? orphan", True),
     ("임상/FDA", "임상 개시·환자 등록", r"first patient (dosed|enrolled|treated)|enrollment (completed|complete)|patient enrollment|initiates? (a |the )?(phase|clinical)|commences? (a |the )?(phase|clinical)", False),
     ("임상/FDA", "임상 중단 해제", r"clinical hold (lifted|removed)|fda lifts clinical hold", True),
 
@@ -171,7 +171,7 @@ CATALYST_RULES = [
     ("계약/수주", "신규 고객·프로젝트 선정", r"selected by|new customer|major customer|project award", False),
 
     # 인수합병 / 투자 / 매각
-    ("인수합병/투자", "인수·합병 확정 발표", r"(entered into|announces?|signs?|executed).{0,80}definitive (merger|acquisition) agreement|definitive (merger|acquisition) agreement.{0,80}(entered into|announces?|signs?)|agrees? to acquire|to be acquired by|all-stock merger|business combination agreement", True),
+    ("인수합병/투자", "인수·합병 확정 발표", r"(entered into|announces?|signs?|executed|completed|closed).{0,80}definitive (merger|acquisition|business combination) agreement|definitive (merger|acquisition) agreement.{0,80}(entered into|announces?|signs?|executed)|agrees? to acquire|to be acquired by|completed (the )?merger|merger (was |has been )?completed|closed (the )?acquisition", True),
     ("인수합병/투자", "바이아웃·매각 검토 발표", r"(announces?|initiates?|exploring|explore|review of).{0,60}(strategic alternatives|sale of the company|take-private|buyout)|take-private proposal|buyout proposal", True),
     ("인수합병/투자", "전략적 투자", r"strategic investment|major investment|investment from|funding commitment", False),
 
@@ -206,7 +206,7 @@ CATALYST_RULES = [
     ("상장/거래재개", "상장폐지 결정 철회·상장 유지", r"delisting determination (was |has been )?(withdrawn|rescinded|reversed|overturned)|withdraw(s|n)? (the )?delisting (determination|decision|notice)|decision to delist[^.]{0,40}(withdrawn|rescinded|reversed)|will remain listed|remain(s|ed)? listed on (nasdaq|nyse)|continue(d|s)? (its )?listing|listing will continue|will not be delisted|not be delisted", True),
     ("상장/거래재개", "상장폐지 유예·연장 승인", r"extension (was )?(granted|approved)[^.]{0,80}(compliance|listing|delisting)|granted an extension[^.]{0,80}(regain compliance|listing|compliance)|additional (time|period)[^.]{0,60}regain compliance|compliance period (was )?extended|extension of time to regain compliance|extended[^.]{0,40}compliance (period|deadline)", True),
     ("상장/거래재개", "항소·심리 결과 상장 유지", r"appeal[^.]{0,80}(granted|successful|upheld)|hearing panel[^.]{0,80}(continue listing|remain listed|listing continued|continued listing)|panel (decision|determination)[^.]{0,80}(continue listing|remain listed|listing)", True),
-    ("상장/거래재개", "거래 재개", r"resumption of trading|trading[^.]{0,40}(will resume|resumes|resumed|has resumed)|resume[sd]? trading|trading halt (was )?lifted|halt (was )?lifted", True),
+    ("상장/거래재개", "거래 재개", r"trading in (its|the company'?s|the) (common stock|shares|ads|american depositary shares)[^.]{0,60}(will resume|resumes|resumed|has resumed)|trading (has |was )?resumed|trading resumes|resume[sd]? trading (in|on)|trading halt (was |has been )?lifted|halt (was |has been )?lifted|resumption of trading in (its|the company'?s) (common stock|shares|ads)", True),
     ("상장/거래재개", "재상장·상위 거래소 이전", r"re-?listing|uplist(ing|ed|s)?( to (nasdaq|nyse))?|approved for listing on (the )?(nasdaq|nyse)|listing approved[^.]{0,40}(nasdaq|nyse)|listed on (nasdaq|nyse)[^.]{0,40}(again|following (the )?delisting)", True),
     ("상장/거래재개", "SEC 거래정지 종료", r"(sec )?trading suspension (was |has been )?(lifted|ended|terminated|expired)|suspension of trading (was )?(lifted|ended|terminated)", True),
 
@@ -576,13 +576,102 @@ def _evidence_sentence(text, start, end, limit=220):
     return evidence
 
 
+_BOILERPLATE_HEADING = re.compile(
+    r"(?im)^\s*(about\s+(the\s+company|[A-Z][\w&.'’\-]+"
+    r"(?:\s+(?:[A-Z][\w&.'’\-]+|SA|Inc\.?|Ltd\.?|Corp\.?)){0,4})\b"
+    r"|forward[- ]looking statements?|safe harbor|cautionary (note|statement))"
+)
+_COMPLETION_VERB = re.compile(
+    r"\b(announced|announces|granted|received|obtained|awarded|entered into|"
+    r"executed|signed|completed|closed|approved|regained|resumed|resumes|"
+    r"lifted|withdrawn|rescinded|met|achieved|secured|won|agreed|effective|"
+    r"has been|have been|was granted|were granted)\b", re.I)
+_CONDITIONAL_PHRASE = re.compile(
+    r"\b(no assurance|may|could|expected to|plans? to|intends? to|"
+    r"subject to|to enable|progress on|remains? suspended|"
+    r"will resume only|if and when|seeking|proposed|potential)\b", re.I)
+_PREVIOUSLY_PHRASE = re.compile(
+    r"\b(previously (announced|disclosed|reported)|as previously|"
+    r"prior (announcement|disclosure)|background)\b", re.I)
+
+
+def _in_boilerplate(text, pos):
+    """회사 소개·미래전망 상용구 구간 안의 키워드인지 본다."""
+    text = text or ""
+    for heading in _BOILERPLATE_HEADING.finditer(text):
+        if heading.start() > pos:
+            continue
+        # 본문 앞부분의 'About the trial' 같은 소제목은 소개 문구가 아니다.
+        if heading.group(0).lower().lstrip().startswith("about") \
+                and "the company" not in heading.group(0).lower() \
+                and heading.start() < len(text) * 0.25:
+            continue
+        return True
+    return False
+
+
+def _explicit_old_date(evidence):
+    """문장에 박힌 사건 날짜가 오늘(ET)보다 2일 이상 옛날이면 True."""
+    today = datetime.now(ZoneInfo("America/New_York")).date()
+    for m in re.finditer(
+            r"\b(January|February|March|April|May|June|July|August|"
+            r"September|October|November|December)\s+(\d{1,2}),\s+(\d{4})\b",
+            evidence or ""):
+        try:
+            when = datetime.strptime(m.group(0), "%B %d, %Y").date()
+        except ValueError:
+            continue
+        if (today - when).days > 2:
+            return True
+    return False
+
+
+def _strong_context_rejected(label, evidence, context):
+    """주어·완료 여부·부정/조건 표현을 보고 강한 촉매 오탐을 거른다."""
+    blob = f"{context} {evidence}"
+    # 다른 회사 주식의 거래 재개 계획(LGHL/Skyfame형)
+    if label == "거래 재개":
+        if re.search(
+                r"to enable resumption|progress on resumption|"
+                r"no assurance[^.]{0,80}(resume|resumption)|"
+                r"trading[^.]{0,60}remains? suspended|"
+                r"resumption of trading of (?!its\b|the company)",
+                blob, re.I):
+            return True
+    if label == "독점 라이선스·글로벌 권리 계약" and re.search(
+            r"non[- ]?exclusive", blob, re.I):
+        return True
+    # 옛 발표·배경 설명(ANNA형): 오늘 새로 완료됐다는 표현이 없으면 제외
+    if _PREVIOUSLY_PHRASE.search(blob) and not re.search(
+            r"\b(today|completed|closed|approved by shareholders)\b",
+            evidence, re.I):
+        return True
+    if label in ("인수·합병 확정 발표", "계약 수주",
+                 "정부·국방 계약 수주") and _explicit_old_date(evidence):
+        return True
+    # 조건·미래 표현만 있고 완료 동사가 없으면 강한 촉매가 아니다.
+    # (확정 계약에 붙은 subject to closing 같은 경우는 완료 동사가 있어 통과)
+    if _CONDITIONAL_PHRASE.search(evidence) and not _COMPLETION_VERB.search(evidence):
+        return True
+    if re.search(r"\bno assurance\b", blob, re.I) and label in LISTING_LABELS:
+        return True
+    return False
+
+
 def detect_catalysts(text):
     matches, seen_labels = [], set()
     for category, label, pattern, strong in CATALYST_RULES:
         if label in seen_labels:
             continue
         for match in re.finditer(pattern, text or "", flags=re.I):
+            if strong and _in_boilerplate(text, match.start()):
+                continue
             evidence = _evidence_sentence(text, match.start(), match.end())
+            if strong:
+                context = (text or "")[max(0, match.start() - 350):
+                                       match.end() + 350]
+                if _strong_context_rejected(label, evidence, context):
+                    continue
             # 법률 용어 정의 문장은 실제 발표가 아니므로 촉매로 세지 않는다.
             if re.search(
                 r'["”]\s+means\b|\bshall mean\b|\bas defined in\b|\bdefined term\b',
@@ -826,8 +915,19 @@ def _warrant_resolution(text):
     return False, ""
 
 
+def _convertible_exchanged(text):
+    """기존 전환사채가 새 전환사채로 교환·신규 발행됐는지 본다(LGHL형)."""
+    return bool(re.search(
+        r"exchang\w+[^.]{0,200}new[^.]{0,80}(convertible|debenture|note)"
+        r"|new (senior )?(secured )?convertible (debenture|note)"
+        r"|issued[^.]{0,80}new[^.]{0,60}convertible",
+        text or "", re.I))
+
+
 def _convertible_resolution(text):
     """전환사채·전환우선주가 전환·상환으로 해소됐는지 확인한다."""
+    if _convertible_exchanged(text):
+        return False, ""
     patterns = [
         ("잔여 없음", r"no (longer )?(convertible )?(notes?|debentures?|preferred stock) (remain )?outstanding|none of the (convertible )?notes? remain"),
         ("전환 완료", r"all (of the )?(convertible )?(notes?|debentures?|preferred stock).{0,180}?converted|converted in full|fully converted|conversion of all"),
@@ -983,6 +1083,28 @@ def _parse_convertibles(text):
     # 같은 원금이 요약과 첨부문서에 반복되는 경우가 많아 가장 큰 확인값을 쓴다.
     principal = max(principals) if principals else None
     price = prices[0] if prices else None
+    exchanged = _convertible_exchanged(text)
+    floor_price = None
+    floor_match = re.search(
+        r"floor price[^$]{0,80}\$" + _NUM, text or "", re.I)
+    if floor_match:
+        floor_price = _scaled_number(floor_match.group(1))
+    if exchanged:
+        # 교환이면 옛 원금이 아니라 새 전환사채 원금·조건이 최신이다.
+        new_match = re.search(
+            r"new[^.]{0,120}convertible (?:debenture|note)[^.]{0,160}?"
+            r"(?:principal amount\s+of|aggregate[^$]{0,40})\s*\$" + _NUM + _SCALE,
+            text or "", re.I) or re.search(
+            r"exchanged for[^.]{0,160}?\$" + _NUM + _SCALE,
+            text or "", re.I)
+        if new_match:
+            new_principal = _scaled_number(
+                new_match.group(1),
+                new_match.group(2) if new_match.lastindex >= 2 else None)
+            if new_principal and new_principal >= 10_000:
+                principal = new_principal
+        if floor_price:
+            price = floor_price
     shares = max(share_counts) if share_counts else None
     if shares is None and principal and price:
         shares = principal / price
@@ -1004,6 +1126,8 @@ def _parse_convertibles(text):
         "shares": shares,
         "maturity": maturity,
         "interest": interest,
+        "exchanged": exchanged,
+        "floor_price": floor_price,
         "evidence": sentences[0],
     }
 
@@ -1206,6 +1330,8 @@ def build_risk_lines(text, current_price=None, supplement=None):
         details = []
         if convertibles.get("resolved"):
             details.append(f"해소됨({convertibles.get('resolution') or '종료 확인'}) — 잠재 희석에서 제외")
+        elif convertibles.get("exchanged"):
+            details.append("기존 전환사채가 새 전환사채로 교환됨 — 해소 아님, 아직 남아 있음")
         else:
             details.append("아직 남아 있음")
         if convertibles["principal"]:
@@ -1213,7 +1339,8 @@ def build_risk_lines(text, current_price=None, supplement=None):
         if convertibles["interest"]:
             details.append(f"금리 {convertibles['interest']}")
         if convertibles["price"]:
-            item = f"전환가 {_fmt_price(convertibles['price'])}"
+            label = "전환가 하한" if convertibles.get("floor_price") else "전환가"
+            item = f"{label} {_fmt_price(convertibles['price'])}"
             distance = _distance_text(convertibles["price"], current_price)
             if distance:
                 item += f"({distance})"
@@ -2387,6 +2514,25 @@ def catalyst_text(item, full_text):
     return base_text + "\n" + "\n\n".join(selected)
 
 
+def _sec_body_stale(item, full_text):
+    """SEC 본문 서명 날짜가 당일(ET)보다 2일 이상 옛날이면 True."""
+    if not item.get("source", "").startswith("SEC 공시"):
+        return False
+    today = datetime.now(ZoneInfo("America/New_York")).date()
+    dates = []
+    for m in re.finditer(
+            r"Date:\s*(January|February|March|April|May|June|July|August|"
+            r"September|October|November|December)\s+(\d{1,2}),\s+(\d{4})",
+            full_text or ""):
+        try:
+            dates.append(datetime.strptime(
+                f"{m.group(1)} {m.group(2)}, {m.group(3)}",
+                "%B %d, %Y").date())
+        except ValueError:
+            pass
+    return bool(dates) and (today - max(dates)).days > 2
+
+
 def enrich_item(item, by_ticker, by_cik):
     """제목·요약만으로 부족하면 원문 본문까지 읽는다. SEC는 항상 본문을 읽는다.
 
@@ -2795,6 +2941,24 @@ def get_alpaca_info(ticker, fast=False):
 
 def _fmt_num(value):
     return f"{float(value):,.0f}주" if value is not None else "확인 불가"
+
+
+def _rvol_text(ratio, volume=None):
+    """RVOL 표시. 데이터가 비었거나 거래량이 극히 적으면 그렇게 말한다."""
+    if ratio is None:
+        return "RVOL 데이터 부족(확인 불가)"
+    try:
+        ratio = float(ratio)
+    except (TypeError, ValueError):
+        return "RVOL 데이터 부족(확인 불가)"
+    if ratio <= 0:
+        return "RVOL 데이터 부족(거래량 없음)"
+    if ratio < 0.01:
+        return "RVOL 0.01x 미만(거래량 극히 적어 지표 의미 없음)"
+    text = f"RVOL {ratio:.2f}x"
+    if volume is not None and float(volume) < 5000:
+        text += "(거래량 극히 적어 신뢰도 낮음)"
+    return text
 
 
 
@@ -3285,8 +3449,10 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
         if market.get("prev_ratio") is not None:
             prev_text += f" · 오늘은 어제 대비 {market['prev_ratio']:.2f}배"
         lines.append(prev_text)
-    if ratio is not None:
-        lines.append(f"• RVOL {ratio:.2f}x (20일 평균 대비 거래량, 전체시장 15분 지연)")
+    lines.append(f"• {_rvol_text(ratio, volume)} (20일 평균 대비 거래량, 전체시장 15분 지연)")
+    if volume is not None and float(volume) < 5000:
+        lines.append("• 거래량이 극히 적어 VWAP·CMF·OBV 등 지표 신뢰도가 낮아요")
+    lines.append("• 전체시장 거래량은 15분 지연이에요(가격은 IEX 실시간, 매집·임박 알림의 IEX 조기 신호로 보완)")
     if market.get("sip_avg_volume"):
         lines.append(f"• 전체시장 평균거래량(15분 지연) 약 {_fmt_num(market['sip_avg_volume'])}")
     if market.get("change_pct") is not None:
@@ -4519,7 +4685,7 @@ def build_report_messages(ticker, ctx):
             line += f" · 어제 대비 {market['prev_ratio']:.2f}배"
         first.append(line)
     if ind.get("rvol20") is not None:
-        first.append(f"• RVOL {ind['rvol20']:.2f}x (20일 평균 대비, 전체시장 15분 지연)")
+        first.append(f"• {_rvol_text(ind['rvol20'])} (20일 평균 대비, 전체시장 15분 지연)")
     if outstanding:
         first.append(f"• 발행주식수 약 {_fmt_shares(outstanding)}")
         if price:
@@ -4787,7 +4953,7 @@ def build_explain_message(ticker, ctx):
             prev += f" · 오늘은 어제 대비 {market['prev_ratio']:.2f}배"
         lines.append(prev)
     if market.get("ratio") is not None:
-        lines.append(f"• RVOL {market['ratio']:.2f}x (20일 평균 대비, 전체시장 15분 지연)")
+        lines.append(f"• {_rvol_text(market['ratio'], market.get('volume'))} (20일 평균 대비, 전체시장 15분 지연)")
     short = market.get("short") or {}
     outstanding = _shares_outstanding(full_text) if full_text else None
     if not outstanding:
@@ -4863,7 +5029,7 @@ def build_fake_message(ticker, ctx):
     if market.get("volume") is not None:
         lines.append(f"• 오늘 거래량 {_fmt_num(market['volume'])}")
     if ind.get("rvol20") is not None:
-        lines.append(f"• RVOL {ind['rvol20']:.2f}x (20일 평균 대비)")
+        lines.append(f"• {_rvol_text(ind['rvol20'])} (20일 평균 대비, 전체시장 15분 지연)")
     if ind.get("float_rotation") is not None:
         lines.append(f"• Float Rotation {ind['float_rotation']:.2f}x ({ind.get('float_basis', '유통주식')} 기준)")
     if ind.get("vwap_pct") is not None:
@@ -5207,7 +5373,7 @@ def _format_surge_list(scored):
             volume = row["candidate_volume"]
         volume_text = _fmt_num(volume)
         rvol = row["indicators"].get("rvol20")
-        rvol_text = f"RVOL {rvol:.2f}x" if rvol is not None else "RVOL 확인 불가"
+        rvol_text = _rvol_text(rvol)
         toss_url = html.escape(toss_stock_url(row["ticker"]), quote=True)
         lines.append(
             f"<b>{rank}. {esc(row['ticker'])}</b> · {esc(row['company'])} "
@@ -5320,7 +5486,7 @@ def check_surge_alerts(alerts, ctx, dry_run=False, send_func=None,
         change_text = (f"{change:+.1f}%" if change is not None
                        else "등락률 확인 불가")
         rvol = row["indicators"].get("rvol20")
-        rvol_text = f"RVOL {rvol:.2f}x" if rvol is not None else "RVOL 확인 불가"
+        rvol_text = _rvol_text(rvol)
         toss_url = html.escape(toss_stock_url(row["ticker"]), quote=True)
         lines.append(
             f"<b>{esc(row['ticker'])}</b> · {esc(row['company'])} "
@@ -7575,8 +7741,14 @@ def run_once(dry_run=False):
             continue
         hkey = headline_key(item.get("title", ""))
         published_dt = item.get("published_dt")
-        if cutoff and published_dt and published_dt < cutoff:
+        # 날짜 가드: 접수/발표 시각을 확인할 수 없거나 당일(ET)이 아니면
+        # 강한 촉매로 올리지 않는다. 피드 타임스탬프가 미래여도 제외한다.
+        if not published_dt or (cutoff and published_dt < cutoff) or \
+                published_dt > datetime.now(timezone.utc) + timedelta(hours=1):
             funnel["old_skip"] += 1
+            log("날짜 제외", source,
+                published_dt.isoformat() if published_dt else "시각 미확인",
+                item["title"][:120])
             body_retry.pop(item_id, None)
             seen[item_id] = datetime.now(timezone.utc).isoformat()
             continue
@@ -7598,6 +7770,12 @@ def run_once(dry_run=False):
         else:
             funnel["age_unknown"] += 1
         full_text = enrich_item(item, by_ticker, by_cik)
+        if _sec_body_stale(item, full_text):
+            funnel["old_skip"] += 1
+            log("날짜 제외", source, "SEC 본문 날짜가 옛날", item["title"][:120])
+            body_retry.pop(item_id, None)
+            seen[item_id] = datetime.now(timezone.utc).isoformat()
+            continue
         all_matches = detect_catalysts(catalyst_text(item, full_text))
         matches = strong_matches(all_matches) if STRONG_ONLY else all_matches
         if not matches:
@@ -8035,6 +8213,71 @@ def self_test():
     )
     assert not strong_matches(detect_catalysts(plby_text))
     assert build_risk_lines(plby_text, current_price=0.6921) == []
+
+    # 문맥 오탐: 소개문구 Fast Track(ACIU), 옛 합병 설명(ANNA),
+    # 다른 회사 거래 재개 계획(LGHL/Skyfame)은 강한 촉매가 아니다.
+    aciu_text = (
+        "AC Immune Announces Appointment of Chief Scientific Officer. "
+        "The company appointed a new executive effective January 1.\n"
+        "About AC Immune\n"
+        "AC Immune is a clinical-stage biopharmaceutical company. "
+        "Its lead program received Fast Track designation from the FDA "
+        "and has orphan drug designation for another indication."
+    )
+    assert not strong_matches(detect_catalysts(aciu_text)), \
+        detect_catalysts(aciu_text)
+    anna_text = (
+        "As previously announced, on March 3, 2025, the company entered "
+        "into a definitive merger agreement with Example Corp. "
+        "The background section describes the previously disclosed "
+        "business combination agreement."
+    )
+    assert not strong_matches(detect_catalysts(anna_text)), \
+        detect_catalysts(anna_text)
+    lghl_text = (
+        "Lion Wealth entered into a restructuring agreement in connection "
+        "to a proposed restructuring of Skyfame to enable resumption of "
+        "trading of Skyfame's shares on the Hong Kong Stock Exchange. "
+        "The company issued a press release announcing progress on "
+        "resumption. There can be no assurance that trading in Skyfame's "
+        "shares will resume, and trading remains suspended."
+    )
+    assert not strong_matches(detect_catalysts(lghl_text)), \
+        detect_catalysts(lghl_text)
+    assert not strong_matches(detect_catalysts(
+        "There is no assurance that trading will resume."))
+    # 진짜 당일 확정 발표는 통과해야 한다.
+    for sample, label in [
+        ("The FDA approved the company's drug for commercial sale.",
+         "FDA 승인·허가"),
+        ("The company announced it received Fast Track designation "
+         "from the FDA today.", "Fast Track 지정"),
+        ("The company entered into a definitive merger agreement "
+         "to acquire Example Corp.", "인수·합병 확정 발표"),
+        ("Trading in its common stock has resumed on Nasdaq.",
+         "거래 재개"),
+        ("The company entered into a definitive merger agreement, "
+         "subject to closing conditions.", "인수·합병 확정 발표"),
+    ]:
+        labels = {m["label"] for m in strong_matches(detect_catalysts(sample))}
+        assert label in labels, (sample, labels)
+    # 전환사채 교환은 해소가 아니고 새 원금·하한을 표시한다(LGHL형).
+    lghl_conv = (
+        "All outstanding obligations under the Original Debentures with "
+        "aggregate original principal of $24,400,000 were exchanged for "
+        "a new senior secured convertible debenture in the aggregate "
+        "original principal amount of $16,777,500. The new debenture is "
+        "convertible at a conversion price equal to the lower of $7.30 "
+        "per ADS and a floor price of $0.152 per ADS, due December 11, 2029."
+    )
+    joined_conv = "\n".join(build_risk_lines(lghl_conv, current_price=0.6647))
+    assert "해소됨" not in joined_conv and "교환됨" in joined_conv, joined_conv
+    assert "$16.78M" in joined_conv and "전환가 하한 $0.152" in joined_conv, \
+        joined_conv
+    # RVOL 이상 표시
+    assert "0.01x 미만" in _rvol_text(0.0006, 1911)
+    assert "데이터 부족" in _rvol_text(None)
+    assert _rvol_text(5.0, 3_000_000) == "RVOL 5.00x"
 
     # 가격 필터: $3.00도 제외한다.
     assert is_price_allowed(0.10)
