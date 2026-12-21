@@ -19,6 +19,7 @@
 """
 
 import argparse
+import concurrent.futures
 import gzip
 import html
 import io
@@ -29,6 +30,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -100,19 +102,30 @@ PRESS_RELEASE_FEEDS = [
     (GLOBENEWSWIRE_EARNINGS_RSS, "GlobeNewswire", 100),
     (GLOBENEWSWIRE_MA_RSS, "GlobeNewswire", 100),
     (BUSINESS_WIRE_RSS, "Business Wire", 300),
-    (NEWSWIRE_RSS, "Newswire.com", 200),
+    (NEWSWIRE_RSS, "ACCESS Newswire", 200),
 ]
 SEC_CATALYST_FEEDS = [
     (SEC_8K_ATOM, "SEC 공시 (8-K)", 100),
     (SEC_6K_ATOM, "SEC 공시 (6-K)", 100),
 ]
 # GlobeNewswire는 차단 방지를 뉴스 속도보다 우선한다.
-# 피드 3개를 한 묶음으로 보고 최소 15분 간격으로만 시도하며,
+# 요청 총량은 시간당 12회로 기존(피드 3개 x 15분 간격)과 같게 유지하되,
+# 상장사 전체 피드는 7.5분 간격으로 더 자주 보고 실적·M&A 부분집합 피드는
+# 30분 간격으로 깊이를 메운다. 어떤 피드든 직전 요청과 최소 2분은 띄운다.
 # 403/429가 나오면 최소 1시간 쉬고 반복될수록 쿨다운을 늘린다.
-GNW_MIN_INTERVAL_SECONDS = int(os.environ.get("GNW_MIN_INTERVAL_SECONDS", "900"))
+GNW_PUBLIC_INTERVAL_SECONDS = int(os.environ.get("GNW_PUBLIC_INTERVAL_SECONDS", "450"))
+GNW_SUBSET_INTERVAL_SECONDS = int(os.environ.get("GNW_SUBSET_INTERVAL_SECONDS", "1800"))
+GNW_GLOBAL_GAP_SECONDS = int(os.environ.get("GNW_GLOBAL_GAP_SECONDS", "120"))
 GNW_COOLDOWN_BASE_SECONDS = int(os.environ.get("GNW_COOLDOWN_BASE_SECONDS", "3600"))
 GNW_COOLDOWN_MAX_SECONDS = int(os.environ.get("GNW_COOLDOWN_MAX_SECONDS", "21600"))
-GNW_BUNDLE_WINDOW_SECONDS = 180
+# 그 외 소스도 403/429면 그 소스만 쉬고 나머지는 계속 수집한다.
+SOURCE_COOLDOWN_BASE_SECONDS = int(os.environ.get("SOURCE_COOLDOWN_BASE_SECONDS", "900"))
+SOURCE_COOLDOWN_MAX_SECONDS = int(os.environ.get("SOURCE_COOLDOWN_MAX_SECONDS", "7200"))
+# Yahoo Finance 티커별 헤드라인 RSS. 전체 시장 발견용이 아니라
+# 강한 촉매 후보의 교차 확인용으로만, 후보당 1회·10분 캐시로 쓴다.
+YAHOO_HEADLINE_RSS = ("https://feeds.finance.yahoo.com/rss/2.0/headline"
+                      "?s={ticker}&region=US&lang=en-US")
+YAHOO_CACHE_SECONDS = int(os.environ.get("YAHOO_CACHE_SECONDS", "600"))
 INSIDER_MIN_BUY_USD = float(os.environ.get("INSIDER_MIN_BUY_USD", "25000"))
 SCHEDULED_PRICE_LOOKUP_LIMIT = int(os.environ.get("SCHEDULED_PRICE_LOOKUP_LIMIT", "40"))
 WATCH_SECONDS = int(os.environ.get("WATCH_SECONDS", "240"))
@@ -1587,7 +1600,7 @@ def parse_feed_items(raw, source, limit=None):
 
 # ============================================================
 # GlobeNewswire 수집 제한 (차단 방지 우선)
-# - 피드 3개를 한 묶음으로 보고 최소 간격으로만 시도한다.
+# - 전체 피드 7.5분·부분집합 피드 30분 간격, 총 시간당 12회로 제한한다.
 # - 같은 실행의 반복 사이클에서는 다시 요청하지 않고 캐시를 재사용한다.
 # - 403/429면 짧게 재시도하지 않고 긴 쿨다운을 상태 파일에 남긴다.
 # - 차단 우회·IP 교체·위장은 하지 않는다.
@@ -1598,7 +1611,7 @@ _GNW_RUNTIME = {
     "persist": True,
     "attempted_urls": set(),
     "cache": {},
-    "bundle_started_at": None,
+    "recovering_bundle": False,
     "skip_logged": False,
 }
 
@@ -1675,6 +1688,20 @@ def _gnw_merge_state(existing, new):
         merged["consecutive_blocks"] = int(new.get("consecutive_blocks") or 0)
         if new.get("last_status"):
             merged["last_status"] = new["last_status"]
+    # 피드별 마지막 시도 시각도 뒤로 가지 않게 단조 병합한다.
+    feeds = {}
+    for state in (existing or {}, new):
+        for url, info in (state.get("feeds") or {}).items():
+            if not isinstance(info, dict):
+                continue
+            attempt = _gnw_parse_time(info.get("last_attempt_at"))
+            if attempt is None:
+                continue
+            current = _gnw_parse_time((feeds.get(url) or {}).get("last_attempt_at"))
+            if current is None or attempt >= current:
+                feeds[url] = {"last_attempt_at": attempt.isoformat()}
+    if feeds:
+        merged["feeds"] = feeds
     return merged
 
 
@@ -1684,7 +1711,7 @@ def _gnw_reset_runtime(state=None, persist=True):
     _GNW_RUNTIME["persist"] = bool(persist)
     _GNW_RUNTIME["attempted_urls"] = set()
     _GNW_RUNTIME["cache"] = {}
-    _GNW_RUNTIME["bundle_started_at"] = None
+    _GNW_RUNTIME["recovering_bundle"] = False
     _GNW_RUNTIME["skip_logged"] = False
 
 
@@ -1731,10 +1758,193 @@ def _gnw_log_skip(reason, wait_seconds=None):
     log("GlobeNewswire 수집 스킵", reason + wait_text)
 
 
+# ============================================================
+# 소스별 차단 쿨다운 (GlobeNewswire 외 모든 피드 공통)
+# - 한 소스가 403/429로 막히면 그 소스만 쉬고 나머지는 계속 수집한다.
+# - 쿨다운 뒤에만 다시 시도하고, 성공하면 자동으로 정상 복귀한다.
+# ============================================================
+_SOURCE_RUNTIME = {
+    "loaded": False,
+    "state": {},
+    "persist": True,
+    "skip_logged": set(),
+    "lock": threading.Lock(),
+}
+
+
+def _source_merge_state(existing, new):
+    merged = {}
+    for state in (existing or {}, new or {}):
+        if not isinstance(state, dict):
+            continue
+        for source, info in state.items():
+            if not isinstance(info, dict):
+                continue
+            current = merged.get(source) or {}
+            old_cool = _gnw_parse_time(current.get("cooldown_until"))
+            new_cool = _gnw_parse_time(info.get("cooldown_until"))
+            if new_cool and (old_cool is None or new_cool >= old_cool):
+                merged[source] = dict(info)
+            elif not current:
+                merged[source] = dict(info)
+    return merged
+
+
+def _source_reset_runtime(state=None, persist=True):
+    with _SOURCE_RUNTIME["lock"]:
+        _SOURCE_RUNTIME["loaded"] = True
+        _SOURCE_RUNTIME["state"] = _source_merge_state({}, state or {})
+        _SOURCE_RUNTIME["persist"] = bool(persist)
+        _SOURCE_RUNTIME["skip_logged"] = set()
+
+
+def _source_state():
+    if not _SOURCE_RUNTIME["loaded"]:
+        alerts = load_json(ALERTS_FILE, {})
+        state = alerts.get("source_cooldowns") if isinstance(alerts, dict) else {}
+        _SOURCE_RUNTIME["state"] = _source_merge_state({}, state or {})
+        _SOURCE_RUNTIME["loaded"] = True
+    return _SOURCE_RUNTIME["state"]
+
+
+def _source_init_from_alerts(alerts, persist=True):
+    state = (alerts or {}).get("source_cooldowns") or {}
+    with _SOURCE_RUNTIME["lock"]:
+        _SOURCE_RUNTIME["state"] = _source_merge_state(_source_state(), state)
+        _SOURCE_RUNTIME["loaded"] = True
+        _SOURCE_RUNTIME["persist"] = bool(persist)
+
+
+def _source_persist_state():
+    if not _SOURCE_RUNTIME.get("persist", True):
+        return
+    try:
+        alerts = load_json(ALERTS_FILE, {})
+        if not isinstance(alerts, dict):
+            alerts = {}
+        merged = _source_merge_state(
+            alerts.get("source_cooldowns") or {}, _source_state())
+        alerts["source_cooldowns"] = merged
+        _SOURCE_RUNTIME["state"] = merged
+        save_json(ALERTS_FILE, alerts)
+    except Exception as e:
+        log("소스 쿨다운 상태 저장 실패", repr(e))
+
+
+def _source_cooldown_seconds(consecutive_blocks, retry_after=None):
+    n = max(1, int(consecutive_blocks or 1))
+    seconds = min(SOURCE_COOLDOWN_BASE_SECONDS * (2 ** (n - 1)),
+                  SOURCE_COOLDOWN_MAX_SECONDS)
+    if retry_after is not None:
+        seconds = max(seconds, min(int(retry_after), 7 * 24 * 3600))
+    return seconds
+
+
+def _fetch_feed_with_cooldown(url, source, limit, fetch_func, now):
+    """GlobeNewswire 외 피드 수집. 403/429면 이 소스만 쿨다운한다."""
+    now = _gnw_parse_time(now) or datetime.now(timezone.utc)
+    with _SOURCE_RUNTIME["lock"]:
+        info = dict(_source_state().get(source) or {})
+        cooldown_until = _gnw_parse_time(info.get("cooldown_until"))
+        if cooldown_until and cooldown_until > now:
+            if source not in _SOURCE_RUNTIME["skip_logged"]:
+                _SOURCE_RUNTIME["skip_logged"].add(source)
+                wait = max(1, round((cooldown_until - now).total_seconds() / 60))
+                log("수집 스킵", source, f"403/429 쿨다운 중, 약 {wait}분 뒤 재시도")
+            return []
+    try:
+        raw = fetch_func(url) if fetch_func else fetch_text(
+            url, timeout=30, retries=1)
+    except urllib.error.HTTPError as e:
+        if e.code not in (403, 429):
+            raise
+        retry_after = None
+        try:
+            retry_after = _gnw_retry_after_seconds(
+                e.headers.get("Retry-After", "") if e.headers else "", now)
+        except Exception:
+            retry_after = None
+        with _SOURCE_RUNTIME["lock"]:
+            state = _source_state()
+            blocks = int((state.get(source) or {}).get(
+                "consecutive_blocks") or 0) + 1
+            cooldown = _source_cooldown_seconds(blocks, retry_after)
+            state[source] = {
+                "consecutive_blocks": blocks,
+                "cooldown_until": (now + timedelta(seconds=cooldown)).isoformat(),
+                "last_status": f"http_{e.code}",
+                "last_attempt_at": now.isoformat(),
+            }
+        _source_persist_state()
+        log("수집 차단", source,
+            f"HTTP {e.code}, 약 {max(1, round(cooldown / 60))}분 쿨다운")
+        return []
+    items = parse_feed_items(raw, source, limit=limit)
+    with _SOURCE_RUNTIME["lock"]:
+        state = _source_state()
+        was_blocked = bool((state.get(source) or {}).get("consecutive_blocks"))
+        if was_blocked or (state.get(source) or {}).get("cooldown_until"):
+            state[source] = {
+                "consecutive_blocks": 0,
+                "cooldown_until": None,
+                "last_status": "ok",
+                "last_success_at": now.isoformat(),
+            }
+    if was_blocked:
+        _source_persist_state()
+        log("수집 회복", source, "쿨다운 뒤 정상 수집으로 복귀")
+    return items
+
+
+_YAHOO_CACHE = {}
+
+
+def yahoo_cross_check(ticker, item, fetch_func=None, now=None):
+    """Yahoo Finance 티커 헤드라인에서 같은 소식이 실렸는지 확인한다.
+
+    강한 촉매 후보의 상세 단계에서만 후보당 1회 조회하고 10분 캐시한다.
+    실패하거나 막혀 있으면 조용히 빈 목록을 돌려 상세 알림을 막지 않는다.
+    """
+    now = _gnw_parse_time(now) or datetime.now(timezone.utc)
+    ticker = str(ticker or "").upper().strip()
+    if not ticker:
+        return []
+    cached = _YAHOO_CACHE.get(ticker)
+    if cached and (now - cached[0]).total_seconds() < YAHOO_CACHE_SECONDS:
+        items = cached[1]
+    else:
+        url = YAHOO_HEADLINE_RSS.format(
+            ticker=urllib.parse.quote(ticker.replace(".", "-")))
+        try:
+            items = _fetch_feed_with_cooldown(
+                url, "Yahoo Finance", 30, fetch_func, now)
+        except Exception as e:
+            log("수집 실패", "Yahoo Finance", ticker, repr(e))
+            items = []
+        _YAHOO_CACHE[ticker] = (now, items)
+    hkey = headline_key(item.get("title", ""))
+    published = item.get("published_dt")
+    title_tokens = {w for w in hkey.split() if len(w) >= 4}
+    for other in items:
+        other_key = headline_key(other.get("title", ""))
+        if hkey and other_key == hkey:
+            return ["Yahoo Finance"]
+        other_published = other.get("published_dt")
+        if published and other_published and abs(
+                (published - other_published).total_seconds()) > 12 * 3600:
+            continue
+        other_tokens = {w for w in other_key.split() if len(w) >= 4}
+        if title_tokens and other_tokens:
+            overlap = len(title_tokens & other_tokens) / min(
+                len(title_tokens), len(other_tokens))
+            if overlap >= 0.6:
+                return ["Yahoo Finance"]
+    return []
+
+
 def fetch_feed_items(url, source, limit=None, fetch_func=None, now=None):
     if not _is_globenewswire(url, source):
-        raw = fetch_func(url) if fetch_func else fetch_text(url, timeout=30)
-        return parse_feed_items(raw, source, limit=limit)
+        return _fetch_feed_with_cooldown(url, source, limit, fetch_func, now)
 
     now = _gnw_parse_time(now) or datetime.now(timezone.utc)
     state = _gnw_state()
@@ -1752,28 +1962,42 @@ def fetch_feed_items(url, source, limit=None, fetch_func=None, now=None):
         _gnw_log_skip("403/429 쿨다운 중", (cooldown_until - now).total_seconds())
         return []
 
-    bundle_started = _GNW_RUNTIME.get("bundle_started_at")
-    in_bundle = bool(
-        bundle_started
-        and 0 <= (now - bundle_started).total_seconds() <= GNW_BUNDLE_WINDOW_SECONDS
-    )
-    if not in_bundle:
-        last_attempt = _gnw_parse_time(state.get("last_attempt_at"))
-        if last_attempt:
-            elapsed = (now - last_attempt).total_seconds()
-            if elapsed < GNW_MIN_INTERVAL_SECONDS:
-                _gnw_log_skip(
-                    f"최소 수집 간격 {GNW_MIN_INTERVAL_SECONDS // 60}분 대기 중",
-                    GNW_MIN_INTERVAL_SECONDS - elapsed,
-                )
-                return []
-        # 새 묶음 시작: 피드 3개를 이 짧은 구간 안에서만 한 번씩 시도한다.
-        _GNW_RUNTIME["bundle_started_at"] = now
-        state["last_attempt_at"] = now.isoformat()
-        _gnw_persist_state()
+    recovering = bool(state.get("consecutive_blocks")) or bool(_GNW_RUNTIME.get("recovering_bundle"))
+    # 피드별 간격: 상장사 전체 피드는 7.5분, 실적·M&A 부분집합은 30분.
+    # 총 요청량은 시간당 12회로 기존과 같고, 전체 피드 신선도만 높인다.
+    interval = (GNW_PUBLIC_INTERVAL_SECONDS if url == GLOBENEWSWIRE_RSS
+                else GNW_SUBSET_INTERVAL_SECONDS)
+    feeds_state = state.get("feeds") if isinstance(state.get("feeds"), dict) else {}
+    feed_attempt = _gnw_parse_time((feeds_state.get(url) or {}).get("last_attempt_at"))
+    if feed_attempt is None and not feeds_state:
+        # 구버전 상태(묶음 단위 last_attempt_at)에서는 그 시각을 기준으로 삼는다.
+        feed_attempt = _gnw_parse_time(state.get("last_attempt_at"))
+    if feed_attempt:
+        elapsed = (now - feed_attempt).total_seconds()
+        if elapsed < interval:
+            _gnw_log_skip(
+                f"피드 최소 수집 간격 {interval / 60:g}분 대기 중",
+                interval - elapsed,
+            )
+            return []
+    # 어떤 피드든 직전 GlobeNewswire 요청과 최소 간격을 띄운다.
+    # 쿨다운 회복 직후 보충 수집만 예외로 묶음 수집을 허용한다.
+    last_any = _gnw_parse_time(state.get("last_attempt_at"))
+    if not recovering and last_any:
+        gap = (now - last_any).total_seconds()
+        if gap < GNW_GLOBAL_GAP_SECONDS:
+            _gnw_log_skip("직전 GlobeNewswire 요청과 간격 대기 중",
+                          GNW_GLOBAL_GAP_SECONDS - gap)
+            return []
 
+    if recovering:
+        _GNW_RUNTIME["recovering_bundle"] = True
     _GNW_RUNTIME["attempted_urls"].add(url)
-    recovering = bool(state.get("consecutive_blocks"))
+    state["last_attempt_at"] = now.isoformat()
+    feeds_state = dict(feeds_state)
+    feeds_state[url] = {"last_attempt_at": now.isoformat()}
+    state["feeds"] = feeds_state
+    _gnw_persist_state()
     try:
         raw = fetch_func(url) if fetch_func else fetch_text(url, timeout=30, retries=1)
     except urllib.error.HTTPError as e:
@@ -1813,9 +2037,153 @@ def fetch_feed_items(url, source, limit=None, fetch_func=None, now=None):
 def headline_key(title):
     """여러 와이어에 같은 제목으로 실린 보도자료를 하나로 묶는 키."""
     text = html.unescape(str(title or "")).lower()
-    text = re.sub(r"^\s*(?:pr newswire|globe ?newswire|business wire|accesswire|newswire\.com)\s*[-:|]\s*", "", text)
+    text = re.sub(r"^\s*(?:pr newswire|globe ?newswire|business wire|access ?newswire|accesswire|newswire\.com)\s*[-:|]\s*", "", text)
     text = re.sub(r"[^a-z0-9]+", " ", text)
     return " ".join(text.split())
+
+
+def _source_label(source):
+    return {
+        "SEC 공시 (8-K)": "SEC 8-K 공시",
+        "SEC 공시 (6-K)": "SEC 6-K 공시",
+        "SEC 공시 (Form 4)": "SEC Form 4 공시",
+        "SEC 공시 (SC 13D)": "SEC SC 13D 공시",
+    }.get(source, source or "출처 확인 불가")
+
+
+def fetch_feeds_parallel(feeds, fetch_func=None):
+    """피드를 병렬 수집한다. 결과는 입력 순서대로 (feed, items, error).
+
+    GlobeNewswire는 제한기 상태 보호를 위해 호출 스레드에서 순차 수집하고,
+    나머지 피드는 스레드로 동시에 받는다. SEC 피드 2개 동시 요청은
+    SEC 권장 한도(초당 10회) 안이다.
+    """
+    results = [None] * len(feeds)
+
+    def work(index, feed):
+        url, source, limit = feed
+        try:
+            return index, fetch_feed_items(url, source, limit=limit,
+                                           fetch_func=fetch_func), None
+        except Exception as e:  # 소스별 실패를 로그로 구분하기 위해 반환한다.
+            return index, None, e
+
+    others = [(i, f) for i, f in enumerate(feeds)
+              if not _is_globenewswire(f[0], f[1])]
+    gnw = [(i, f) for i, f in enumerate(feeds)
+           if _is_globenewswire(f[0], f[1])]
+    if others:
+        with concurrent.futures.ThreadPoolExecutor(
+                max_workers=min(8, len(others))) as pool:
+            futures = [pool.submit(work, i, f) for i, f in others]
+            # GlobeNewswire는 제한기를 지키며 이 스레드에서 수집한다.
+            for i, f in gnw:
+                _, items, error = work(i, f)
+                results[i] = (f, items, error)
+            for future in futures:
+                i, items, error = future.result()
+                results[i] = (feeds[i], items, error)
+    else:
+        for i, f in gnw:
+            _, items, error = work(i, f)
+            results[i] = (f, items, error)
+    return results
+
+
+_EXPLICIT_TICKER_RE = re.compile(
+    r"\((?:NASDAQ|NYSE(?:\s+AMERICAN)?|AMEX)\s*:\s*[A-Z][A-Z0-9.\-]{0,9}\)"
+    r"|\b(?:NASDAQ|NYSE(?:\s+AMERICAN)?|AMEX)\s*:\s*\$?[A-Z][A-Z0-9.\-]{0,9}\b"
+    r"|\$[A-Z][A-Z0-9.\-]{0,9}\b")
+
+
+def _quick_strong_item(item, by_ticker, by_cik):
+    """제목·요약만으로 티커와 강한 촉매가 확정되는지 빠르게 본다."""
+    base = f"{item.get('title', '')}\n{item.get('description', '')}"
+    if not strong_matches(detect_catalysts(base)):
+        return False
+    if item.get("cik"):
+        return bool(find_tickers(base, by_ticker, by_cik, item.get("cik", "")))
+    if not _EXPLICIT_TICKER_RE.search(base.upper()):
+        return False
+    return bool(find_tickers(base, by_ticker, by_cik))
+
+
+def sort_catalyst_entries(entries, by_ticker, by_cik):
+    """(source, item) 목록을 처리 우선순위로 정렬한다.
+
+    제목·요약만으로 강한 촉매가 확정되는 항목을 먼저, 그다음 SEC 공시,
+    나머지는 뒤로 보내고 각 그룹 안에서는 최신순으로 처리한다.
+    """
+    def key(entry):
+        source, item = entry
+        if _quick_strong_item(item, by_ticker, by_cik):
+            group = 0
+        elif str(source).startswith("SEC 공시"):
+            group = 1
+        else:
+            group = 2
+        published = item.get("published_dt")
+        stamp = published.timestamp() if published else 0.0
+        return (group, -stamp)
+    return sorted(entries, key=key)
+
+
+def cross_sources(item, ticker, entries, by_ticker, by_cik):
+    """같은 소식이 실린 다른 출처 목록. 첫 알림을 늦추지 않는 교차 확인용."""
+    own = _source_label(item.get("source", ""))
+    hkey = headline_key(item.get("title", ""))
+    published = item.get("published_dt")
+    found = []
+    for source, other in entries:
+        label = _source_label(source)
+        if label == own or label in found:
+            continue
+        if hkey and headline_key(other.get("title", "")) == hkey:
+            found.append(label)
+            continue
+        # SEC 공시 제목은 보도자료 제목과 달라 헤드라인이 안 맞는다.
+        # 같은 티커이고 발표 시각이 가까우면 교차 확인으로 본다.
+        other_published = other.get("published_dt")
+        if not (published and other_published):
+            continue
+        if abs((published - other_published).total_seconds()) > 12 * 3600:
+            continue
+        other_text = f"{other.get('title', '')}\n{other.get('description', '')}"
+        if other.get("cik"):
+            tickers = find_tickers(other_text, by_ticker, by_cik,
+                                   other.get("cik", ""))
+            matched = ticker in tickers
+        else:
+            matched = bool(re.search(
+                r"[:$]\s*\$?" + re.escape(ticker) + r"\b",
+                other_text.upper()))
+        if matched:
+            found.append(label)
+    # 신뢰 우선순위: SEC 공시 > 주요 보도자료 와이어 > 금융 매체
+    def priority(label):
+        if label.startswith("SEC"):
+            return 0
+        if label == "Yahoo Finance":
+            return 2
+        return 1
+    return sorted(found, key=priority)
+
+
+def send_two_stage_alert(dispatch, ticker, fast_builder, detail_builder,
+                         buttons, dedupe_key, headline_dedupe, sent, title=""):
+    """빠른 알림 먼저, 상세는 뒤에. 상세 실패 시 빠른 알림은 재발송하지 않는다."""
+    detail_key = dedupe_key + "|detail"
+    already_fast = dedupe_key in sent or (
+        headline_dedupe and headline_dedupe in sent)
+    if not already_fast:
+        if not dispatch(ticker, fast_builder, buttons, dedupe_key, title):
+            return False
+        if headline_dedupe:
+            sent[headline_dedupe] = sent.get(dedupe_key, "")
+    if detail_key in sent:
+        return True
+    return dispatch(ticker, lambda number: detail_builder(), buttons,
+                    detail_key, title, count_alert=False, allow_over_cap=True)
 
 
 # ============================================================
@@ -2110,7 +2478,7 @@ def format_iex_early_line(result):
             f"(+{applied_text}점, IEX만, 전체 거래량 아님)")
 
 
-def get_alpaca_info(ticker):
+def get_alpaca_info(ticker, fast=False):
     info = {
         "price": None, "volume": None, "avg_volume": None,
         "ratio": None, "note": "", "prev_close": None, "change_pct": None,
@@ -2143,6 +2511,12 @@ def get_alpaca_info(ticker):
     except Exception as e:
         log("수집 실패", "Alpaca snapshot", ticker, repr(e))
         info["note"] = "Alpaca 시세 조회 실패"
+    if fast and info.get("price") is not None:
+        # 빠른 알림용: 스냅샷만으로 가격 필터와 등락률을 확정하고,
+        # 일봉·SIP·IEX 분봉 조회는 상세 단계로 미룬다.
+        if info.get("prev_close"):
+            info["change_pct"] = (float(info["price"]) / float(info["prev_close"]) - 1) * 100
+        return info
     try:
         # 과거 일봉 지표(OBV·CMF 등)는 전체시장 SIP로 계산한다(15분 지연 허용 범위).
         end_dt = datetime.now(timezone.utc) - timedelta(minutes=16)
@@ -2638,7 +3012,55 @@ def _published_time_lines(item):
     ]
 
 
-def format_alert(number, ticker, company, item, matches, risks, market, exchange="", full_text="", cik=""):
+def format_fast_alert(number, ticker, company, item, matches, market,
+                      exchange="", full_text="", cross=None):
+    """강한 촉매 확정 즉시 보내는 1단계 알림. 상세 분석은 뒤이어 보낸다."""
+    esc = lambda s: html.escape(str(s or ""))
+    price = market.get("price")
+    price_text = _fmt_price_krw(price) if price is not None else "가격 확인 불가"
+    source = item.get("source", "")
+    source_text = {
+        "SEC 공시 (8-K)": "SEC 8-K 공시",
+        "SEC 공시 (6-K)": "SEC 6-K 공시",
+    }.get(source, (source + " 보도자료") if source else "출처 확인 불가")
+    lines = [
+        f"🚨 <b>ALERT #{number} · {esc(ticker)} · 빠른 알림</b>",
+        f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
+        "",
+        f"🏢 {esc(company or '회사명 확인 불가')}",
+        f"📰 출처: {esc(source_text)}",
+    ]
+    if cross:
+        lines.append(f"🔎 교차 확인: 같은 소식이 {esc(', '.join(cross))}에도 실렸어요")
+    lines.extend("🕒 " + line if index == 0 else "      " + line
+                 for index, line in enumerate(_published_time_lines(item)))
+    elapsed = _elapsed_text(item)
+    if elapsed:
+        lines.append(f"      {elapsed} 지났어요")
+    if item.get("title"):
+        lines += ["", f"📌 {esc(str(item['title'])[:220])}"]
+    shown = strong_matches(matches)[:3]
+    if shown:
+        lines += ["", "🔥 <b>강한 촉매</b>"]
+        for match in shown:
+            lines.append(f"• <b>{esc(match['label'])}</b>")
+            explanation = CATALYST_EXPLANATIONS.get(match["label"])
+            if explanation:
+                lines.append(f"  이유: {esc(explanation)}")
+    if market.get("change_pct") is not None:
+        sign = "+" if market["change_pct"] >= 0 else ""
+        lines.append(f"• 전일 대비 {sign}{market['change_pct']:.1f}%")
+    for key_number in extract_key_numbers(full_text):
+        lines.append(f"• 핵심 숫자: {esc(key_number)}")
+    lines += [
+        "",
+        "희석·공매도·거래량 상세 분석은 바로 이어서 보내요.",
+        "매매 전에는 원문을 꼭 확인하세요.",
+    ]
+    return "\n".join(lines)[:4096]
+
+
+def format_alert(number, ticker, company, item, matches, risks, market, exchange="", full_text="", cik="", detail=False, cross=None):
     """한국어로, 한눈에 읽히게 구간을 나눠 보여준다."""
     esc = lambda s: html.escape(str(s or ""))
     price = market.get("price")
@@ -2649,13 +3071,17 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
         "SEC 공시 (6-K)": "SEC 6-K 공시",
     }.get(source, (source + " 보도자료") if source else "출처 확인 불가")
 
+    header = (f"📋 <b>{esc(ticker)} 상세 분석</b>" if detail
+              else f"🚨 <b>ALERT #{number} · {esc(ticker)}</b>")
     lines = [
-        f"🚨 <b>ALERT #{number} · {esc(ticker)}</b>",
+        header,
         f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
         "",
         f"🏢 {esc(company or '회사명 확인 불가')}",
         f"📰 출처: {esc(source_text)}",
     ]
+    if cross:
+        lines.append(f"🔎 교차 확인: 같은 소식이 {esc(', '.join(cross))}에도 실렸어요")
     lines.extend("🕒 " + line if index == 0 else "      " + line
                  for index, line in enumerate(_published_time_lines(item)))
     elapsed = _elapsed_text(item)
@@ -6672,6 +7098,7 @@ def run_once(dry_run=False):
         halt_state = {}
 
     _gnw_init_from_alerts(alerts, persist=not dry_run)
+    _source_init_from_alerts(alerts, persist=not dry_run)
 
     def persist():
         alerts["counter"] = counter
@@ -6679,6 +7106,8 @@ def run_once(dry_run=False):
         alerts["halts"] = halt_state
         alerts["globenewswire"] = _gnw_merge_state(
             alerts.get("globenewswire") or {}, _gnw_state())
+        alerts["source_cooldowns"] = _source_merge_state(
+            alerts.get("source_cooldowns") or {}, _source_state())
         save_json(SEEN_FILE, seen)
         save_json(WATCHLIST_FILE, watchlist)
         save_json(ALERTS_FILE, alerts)
@@ -6761,35 +7190,47 @@ def run_once(dry_run=False):
     total = sent_count = 0
     stop = False
 
-    def dispatch(ticker, build_message, buttons, dedupe_key, title=""):
-        """번호를 붙여 발송한다. 실패하면 번호·기록을 확정하지 않는다."""
+    def dispatch(ticker, build_message, buttons, dedupe_key, title="",
+                 count_alert=True, allow_over_cap=False):
+        """번호를 붙여 발송한다. 실패하면 번호·기록을 확정하지 않는다.
+
+        count_alert=False인 상세 후속 메시지는 번호와 실행당 상한을
+        소비하지 않는다.
+        """
         nonlocal counter, sent_count, stop
         if dedupe_key in sent:
             return True
-        if sent_count >= MAX_ALERTS_PER_RUN:
+        if count_alert and not allow_over_cap and sent_count >= MAX_ALERTS_PER_RUN:
             log("알림 상한 도달", f"이번 실행 {MAX_ALERTS_PER_RUN}건, 나머지는 다음 실행에서 발송")
             stop = True
             return False
-        number = counter + 1
-        message = build_message(number)
+        number = counter + 1 if count_alert else counter
+        try:
+            message = build_message(number)
+        except Exception as e:
+            log("알림 작성 실패", ticker, title[:120], repr(e))
+            return False
         if dry_run:
             log("DRY-RUN 알림 예정", f"#{number}", ticker, title[:120])
             print(message)
             print("-" * 60, flush=True)
-            counter = number
+            if count_alert:
+                counter = number
+                sent_count += 1
             sent[dedupe_key] = "dry-run"
-            sent_count += 1
             return True
         try:
             send_telegram(message, buttons)
         except Exception as e:
             log("텔레그램 전송 실패", ticker, title[:120], repr(e))
             return False
-        counter = number
+        if count_alert:
+            counter = number
+            sent_count += 1
         sent[dedupe_key] = datetime.now(timezone.utc).isoformat()
-        sent_count += 1
         persist()
-        log("알림 발송", f"#{counter}", ticker, title[:120])
+        log("알림 발송" if count_alert else "상세 알림 발송",
+            f"#{counter}", ticker, title[:120])
         time.sleep(0.4)
         return True
 
@@ -6818,85 +7259,117 @@ def run_once(dry_run=False):
         return market, exchange, info.get("name", "")
 
     # ---- 보도자료 + SEC 8-K/6-K 강한 촉매 ----
-    sent_headlines = {
-        key.split("|", 1)[1] for key in sent if key.startswith("headline|")
-    }
-    for feed_url, source, limit in PRESS_RELEASE_FEEDS + SEC_CATALYST_FEEDS:
+    # 피드는 병렬 수집하고, 제목·요약만으로 강한 촉매가 확정되는 항목부터
+    # 최신순으로 처리해 새 뉴스가 먼저 나가게 한다.
+    entries = []
+    for (feed_url, source, _limit), items, error in fetch_feeds_parallel(
+            PRESS_RELEASE_FEEDS + SEC_CATALYST_FEEDS):
+        if error is not None:
+            log("수집 실패", source, feed_url, repr(error))
+            continue
+        if source != "GlobeNewswire":
+            log("수집 완료", source, len(items), "건")
+        entries.extend((source, item) for item in items)
+    entries = sort_catalyst_entries(entries, by_ticker, by_cik)
+    for source, item in entries:
         maybe_poll_commands()
         if stop:
             break
-        try:
-            items = fetch_feed_items(feed_url, source, limit=limit)
-            if source != "GlobeNewswire":
-                log("수집 완료", source, len(items), "건")
-        except Exception as e:
-            log("수집 실패", source, feed_url, repr(e))
+        total += 1
+        item_id = str(item.get("id") or item.get("link") or item.get("title"))
+        if not item_id or item_id in seen:
             continue
-        for item in items:
-            if stop:
-                break
-            total += 1
-            item_id = str(item.get("id") or item.get("link") or item.get("title"))
-            if not item_id or item_id in seen:
+        hkey = headline_key(item.get("title", ""))
+        published_dt = item.get("published_dt")
+        if cutoff and published_dt and published_dt < cutoff:
+            seen[item_id] = datetime.now(timezone.utc).isoformat()
+            continue
+        full_text = enrich_item(item, by_ticker, by_cik)
+        all_matches = detect_catalysts(catalyst_text(item, full_text))
+        matches = strong_matches(all_matches) if STRONG_ONLY else all_matches
+        if not matches:
+            general = ", ".join(m["label"] for m in all_matches[:3])
+            log("강한 촉매 없음", source, general or "감지 없음", item["title"][:120])
+            seen[item_id] = datetime.now(timezone.utc).isoformat()
+            continue
+        tickers = find_tickers(full_text, by_ticker, by_cik, item.get("cik", ""))
+        if not tickers:
+            log("티커 확인 불가", source, item["title"][:120])
+            seen[item_id] = datetime.now(timezone.utc).isoformat()
+            continue
+        item_fully_processed = True
+        for ticker in tickers:
+            info = by_ticker.get(ticker, {})
+            exchange = info.get("exchange", "") or infer_exchange_from_text(ticker, full_text)
+            if exchange.lower() not in ALLOWED_EXCHANGES:
+                log("거래소 제외", ticker, exchange or "거래소 확인 불가", item["title"][:100])
                 continue
-            hkey = headline_key(item.get("title", ""))
-            if hkey and hkey in sent_headlines:
-                seen[item_id] = datetime.now(timezone.utc).isoformat()
+            if re.search(r"\b(warrants?|units?|rights?|preferred|depositary|notes?|debentures?)\b",
+                         info.get("name", ""), re.I):
+                log("증권종류 제외", ticker, info.get("name", "")[:80])
                 continue
-            published_dt = item.get("published_dt")
-            if cutoff and published_dt and published_dt < cutoff:
-                seen[item_id] = datetime.now(timezone.utc).isoformat()
+            dedupe_key = f"{item_id}|{ticker}"
+            headline_dedupe = f"headline|{hkey}|{ticker}" if hkey else ""
+            if dedupe_key in sent and dedupe_key + "|detail" in sent:
                 continue
-            full_text = enrich_item(item, by_ticker, by_cik)
-            all_matches = detect_catalysts(catalyst_text(item, full_text))
-            matches = strong_matches(all_matches) if STRONG_ONLY else all_matches
-            if not matches:
-                general = ", ".join(m["label"] for m in all_matches[:3])
-                log("강한 촉매 없음", source, general or "감지 없음", item["title"][:120])
-                seen[item_id] = datetime.now(timezone.utc).isoformat()
+            if headline_dedupe and headline_dedupe in sent and dedupe_key not in sent:
+                # 다른 와이어로 이미 알린 같은 헤드라인이다.
                 continue
-            tickers = find_tickers(full_text, by_ticker, by_cik, item.get("cik", ""))
-            if not tickers:
-                log("티커 확인 불가", source, item["title"][:120])
-                seen[item_id] = datetime.now(timezone.utc).isoformat()
+            company = item.get("company") or info.get("name", "")
+            already_fast = dedupe_key in sent
+            market = get_alpaca_info(ticker, fast=True)
+            if not already_fast and not is_price_allowed(market.get("price")):
+                log("가격 범위 제외", ticker, market["price"],
+                    f"${MIN_PRICE:.2f} 이상 ${MAX_PRICE:.2f} 미만 아님", item["title"][:100])
                 continue
-            item_fully_processed = True
-            for ticker in tickers:
-                info = by_ticker.get(ticker, {})
-                exchange = info.get("exchange", "") or infer_exchange_from_text(ticker, full_text)
-                if exchange.lower() not in ALLOWED_EXCHANGES:
-                    log("거래소 제외", ticker, exchange or "거래소 확인 불가", item["title"][:100])
-                    continue
-                if re.search(r"\b(warrants?|units?|rights?|preferred|depositary|notes?|debentures?)\b",
-                             info.get("name", ""), re.I):
-                    log("증권종류 제외", ticker, info.get("name", "")[:80])
-                    continue
-                dedupe_key = f"{item_id}|{ticker}"
-                headline_dedupe = f"headline|{hkey}|{ticker}" if hkey else ""
-                if dedupe_key in sent or (headline_dedupe and headline_dedupe in sent):
-                    continue
-                company = item.get("company") or info.get("name", "")
-                market = get_alpaca_info(ticker)
-                if not is_price_allowed(market.get("price")):
-                    log("가격 범위 제외", ticker, market["price"],
-                        f"${MIN_PRICE:.2f} 이상 ${MAX_PRICE:.2f} 미만 아님", item["title"][:100])
-                    continue
-                market["short"] = get_short_interest(ticker)
-                ok = dispatch(
-                    ticker,
-                    lambda number, t=ticker, c=company, m=market, ex=exchange, ck=info.get("cik", ""):
-                        format_alert(number, t, c, item, matches, {}, m, ex, full_text, cik=ck),
-                    buttons_for(ticker, item.get("link", "")),
-                    dedupe_key, item["title"],
-                )
-                if not ok:
-                    item_fully_processed = False
-                    if stop:
-                        break
-                    continue
-                if headline_dedupe:
-                    sent[headline_dedupe] = sent.get(dedupe_key, "")
-                    sent_headlines.add(hkey)
+            cross = cross_sources(item, ticker, entries, by_ticker, by_cik)
+
+            def detail_builder(t=ticker, c=company, ex=exchange,
+                               ck=info.get("cik", ""), fast_market=market,
+                               cross=cross):
+                # 상세 단계에서만 전체 시세·공매도·본문·과거 공시를 조회한다.
+                detail_text = full_text
+                if not item.get("body") and not source.startswith("SEC 공시"):
+                    try:
+                        body = fetch_pr_body(item)
+                    except Exception as e:
+                        log("수집 실패", "뉴스 원문(상세)", item.get("link", ""), repr(e))
+                        body = ""
+                    if body:
+                        item["body"] = body
+                        detail_text = f"{full_text}\n{body}"
+                detail_matches = matches
+                if detail_text != full_text:
+                    found = detect_catalysts(catalyst_text(item, detail_text))
+                    if STRONG_ONLY:
+                        found = strong_matches(found)
+                    if found:
+                        detail_matches = found
+                full_market = get_alpaca_info(t)
+                if full_market.get("price") is None:
+                    full_market["price"] = fast_market.get("price")
+                if full_market.get("change_pct") is None:
+                    full_market["change_pct"] = fast_market.get("change_pct")
+                full_market["short"] = get_short_interest(t)
+                detail_cross = list(cross or [])
+                for label in yahoo_cross_check(t, item):
+                    if label not in detail_cross:
+                        detail_cross.append(label)
+                return format_alert(
+                    0, t, c, item, detail_matches, {}, full_market, ex,
+                    detail_text, cik=ck, detail=True, cross=detail_cross)
+
+            ok = send_two_stage_alert(
+                dispatch, ticker,
+                lambda number, t=ticker, c=company, m=market, ex=exchange,
+                       cross=cross: format_fast_alert(
+                           number, t, c, item, matches, m, ex, full_text,
+                           cross=cross),
+                detail_builder,
+                buttons_for(ticker, item.get("link", "")),
+                dedupe_key, headline_dedupe, sent, item["title"],
+            )
+            if dedupe_key in sent:
                 watchlist[ticker] = {
                     "company": company, "exchange": exchange,
                     "added_at": datetime.now(timezone.utc).isoformat(),
@@ -6905,9 +7378,14 @@ def run_once(dry_run=False):
                 }
                 if not dry_run:
                     persist()
-            if item_fully_processed and not dry_run:
-                seen[item_id] = datetime.now(timezone.utc).isoformat()
-                persist()
+            if not ok:
+                item_fully_processed = False
+                if stop:
+                    break
+                continue
+        if item_fully_processed and not dry_run:
+            seen[item_id] = datetime.now(timezone.utc).isoformat()
+            persist()
 
     maybe_poll_commands()
     # ---- 내부자 공개시장 매수(Form 4) ----
@@ -7236,7 +7714,8 @@ def self_test():
         "GlobeNewswire - ABCD announces positive results"
     )
 
-    # GlobeNewswire: 실행당 첫 묶음만 수집하고 반복 사이클은 캐시를 쓴다.
+    # GlobeNewswire: 전체 피드 7.5분·부분집합 30분 간격, 총 시간당 12회.
+    # 직전 요청과 최소 2분 간격을 띄우고 반복 사이클은 캐시를 쓴다.
     gnw_xml = """<?xml version="1.0"?><rss><channel>
     <item><title>ABCD Announces Positive Results</title>
     <link>https://www.globenewswire.com/news-release/example</link>
@@ -7251,31 +7730,47 @@ def self_test():
         return gnw_xml
 
     _gnw_reset_runtime({}, persist=False)
-    for gnw_url in (GLOBENEWSWIRE_RSS, GLOBENEWSWIRE_EARNINGS_RSS,
-                    GLOBENEWSWIRE_MA_RSS):
-        assert len(fetch_feed_items(
-            gnw_url, "GlobeNewswire", limit=100,
-            fetch_func=gnw_ok, now=gnw_now)) == 1
+    assert len(fetch_feed_items(
+        GLOBENEWSWIRE_RSS, "GlobeNewswire", limit=100,
+        fetch_func=gnw_ok, now=gnw_now)) == 1
+    # 부분집합 피드는 직전 요청과 2분 간격이 지나야 시도한다.
+    assert fetch_feed_items(
+        GLOBENEWSWIRE_EARNINGS_RSS, "GlobeNewswire", limit=100,
+        fetch_func=gnw_ok, now=gnw_now + timedelta(seconds=45)) == []
+    assert len(gnw_calls) == 1
+    assert len(fetch_feed_items(
+        GLOBENEWSWIRE_EARNINGS_RSS, "GlobeNewswire", limit=100,
+        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=2))) == 1
+    assert len(fetch_feed_items(
+        GLOBENEWSWIRE_MA_RSS, "GlobeNewswire", limit=100,
+        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=4))) == 1
     assert len(gnw_calls) == 3
     # 같은 실행의 반복 사이클: 다시 요청하지 않는다.
     assert len(fetch_feed_items(
         GLOBENEWSWIRE_RSS, "GlobeNewswire", limit=100,
-        fetch_func=gnw_ok, now=gnw_now + timedelta(seconds=45))) == 1
+        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=5))) == 1
     assert len(gnw_calls) == 3
     gnw_state_after = dict(_gnw_state())
-    assert gnw_state_after["last_attempt_at"] == gnw_now.isoformat()
 
-    # 실행을 넘나드는 최소 15분 간격: 10분 뒤 새 실행은 스킵, 16분 뒤는 허용.
+    # 실행을 넘나드는 피드별 간격: 전체 피드는 7.5분, 부분집합은 30분.
     _gnw_reset_runtime(gnw_state_after, persist=False)
     assert fetch_feed_items(
         GLOBENEWSWIRE_RSS, "GlobeNewswire",
-        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=10)) == []
+        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=7)) == []
     assert len(gnw_calls) == 3
     _gnw_reset_runtime(gnw_state_after, persist=False)
     assert len(fetch_feed_items(
         GLOBENEWSWIRE_RSS, "GlobeNewswire",
-        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=16))) == 1
+        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=8))) == 1
     assert len(gnw_calls) == 4
+    _gnw_reset_runtime(gnw_state_after, persist=False)
+    assert fetch_feed_items(
+        GLOBENEWSWIRE_EARNINGS_RSS, "GlobeNewswire",
+        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=20)) == []
+    _gnw_reset_runtime(gnw_state_after, persist=False)
+    assert len(fetch_feed_items(
+        GLOBENEWSWIRE_EARNINGS_RSS, "GlobeNewswire",
+        fetch_func=gnw_ok, now=gnw_now + timedelta(minutes=33))) == 1
 
     # 다른 소스는 기존처럼 반복 수집한다.
     other_calls = []
@@ -7363,6 +7858,176 @@ def self_test():
     assert fetch_pr_body(gnw_item) == ""
     assert "body" not in gnw_item or gnw_item["body"] == ""
     _gnw_reset_runtime({}, persist=False)
+
+    # ---- 속도 개선: 2단계 알림·병렬 수집·우선순위·교차 확인 ----
+    fast_message = format_fast_alert(
+        92, "ABCD", "ABCD Therapeutics Inc", item, matches,
+        {"price": 1.00, "change_pct": 12.0}, "Nasdaq", text,
+        cross=["Business Wire"])
+    assert "ALERT #92 · ABCD · 빠른 알림" in fast_message
+    assert "교차 확인" in fast_message and "Business Wire" in fast_message
+    assert "공매도 비율" not in fast_message
+    assert "상세 분석은 바로 이어서" in fast_message
+    detail_message = format_alert(
+        0, "ABCD", "ABCD Therapeutics Inc", item, matches, {},
+        {"price": 1.00, "volume": 1_200_000, "ratio": 3.0},
+        "Nasdaq", text, detail=True, cross=["SEC 8-K 공시", "Yahoo Finance"])
+    assert "ABCD 상세 분석" in detail_message
+    assert "SEC 8-K 공시, Yahoo Finance" in detail_message
+
+    # 상세 실패 시 빠른 알림은 재발송하지 않고 상세만 재시도한다.
+    two_sent = {}
+    two_calls = []
+    detail_failures = [1]
+
+    def fake_dispatch(ticker, build, buttons, key, title="",
+                      count_alert=True, allow_over_cap=False):
+        two_calls.append(key)
+        if key.endswith("|detail") and detail_failures[0]:
+            detail_failures[0] -= 1
+            return False
+        build(1)
+        two_sent[key] = "sent"
+        return True
+
+    assert not send_two_stage_alert(
+        fake_dispatch, "ABCD", lambda n: "fast", lambda: "detail",
+        [], "item1|ABCD", "headline|abcd results|ABCD", two_sent, "t")
+    assert two_calls == ["item1|ABCD", "item1|ABCD|detail"]
+    assert send_two_stage_alert(
+        fake_dispatch, "ABCD", lambda n: "fast", lambda: "detail",
+        [], "item1|ABCD", "headline|abcd results|ABCD", two_sent, "t")
+    assert two_calls == ["item1|ABCD", "item1|ABCD|detail", "item1|ABCD|detail"]
+    # 다른 와이어의 같은 헤드라인은 이미 알린 것으로 본다.
+    assert send_two_stage_alert(
+        fake_dispatch, "ABCD", lambda n: "fast", lambda: "detail",
+        [], "item2|ABCD", "headline|abcd results|ABCD", two_sent, "t")
+
+    # 병렬 수집: 결과 순서와 실패 구분이 순차 수집과 같다.
+    _source_reset_runtime({}, persist=False)
+    _gnw_reset_runtime({}, persist=False)
+    parallel_feeds = [
+        (PR_NEWSWIRE_RSS, "PR Newswire", 10),
+        (BUSINESS_WIRE_RSS, "Business Wire", 10),
+        (NEWSWIRE_RSS, "ACCESS Newswire", 10),
+    ]
+
+    def parallel_ok(url):
+        return gnw_xml
+
+    parallel_results = fetch_feeds_parallel(parallel_feeds,
+                                           fetch_func=parallel_ok)
+    assert [r[0][1] for r in parallel_results] == [
+        "PR Newswire", "Business Wire", "ACCESS Newswire"]
+    assert all(len(r[1]) == 1 and r[2] is None for r in parallel_results)
+
+    def parallel_fail(url):
+        if "businesswire" in url:
+            raise RuntimeError("down")
+        return gnw_xml
+
+    parallel_results = fetch_feeds_parallel(parallel_feeds,
+                                           fetch_func=parallel_fail)
+    assert parallel_results[1][1] is None
+    assert isinstance(parallel_results[1][2], RuntimeError)
+    assert len(parallel_results[0][1]) == 1
+
+    # 소스별 쿨다운: 막힌 소스만 쉬고 나머지는 계속 수집한다.
+    _source_reset_runtime({}, persist=False)
+    source_calls = []
+
+    def source_403(url):
+        source_calls.append(url)
+        raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+
+    assert fetch_feed_items(
+        PR_NEWSWIRE_RSS, "PR Newswire",
+        fetch_func=source_403, now=gnw_now) == []
+    assert len(source_calls) == 1
+    assert fetch_feed_items(
+        PR_NEWSWIRE_RSS, "PR Newswire",
+        fetch_func=parallel_ok, now=gnw_now + timedelta(minutes=5)) == []
+    assert len(fetch_feed_items(
+        BUSINESS_WIRE_RSS, "Business Wire",
+        fetch_func=parallel_ok, now=gnw_now + timedelta(minutes=5))) == 1
+    # 쿨다운 뒤 성공하면 자동으로 정상 복귀한다.
+    assert len(fetch_feed_items(
+        PR_NEWSWIRE_RSS, "PR Newswire",
+        fetch_func=parallel_ok, now=gnw_now + timedelta(minutes=16))) == 1
+    assert _source_state()["PR Newswire"]["consecutive_blocks"] == 0
+    _source_reset_runtime({}, persist=False)
+
+    # 처리 우선순위: 제목·요약으로 확정되는 강한 촉매 > SEC > 나머지, 그룹 내 최신순.
+    sort_by_ticker = {"ABCD": {"name": "ABCD Therapeutics Inc",
+                               "exchange": "Nasdaq", "cik": "1234567"}}
+    sort_by_cik = {"1234567": ["ABCD"]}
+    base_dt = datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc)
+    sort_entries = [
+        ("PR Newswire", {"title": "General market update",
+                         "description": "Nothing special.",
+                         "published_dt": base_dt + timedelta(minutes=30),
+                         "cik": "", "source": "PR Newswire"}),
+        ("SEC 공시 (8-K)", {"title": "8-K - ABCD Therapeutics Inc (0001234567)",
+                            "description": "Item 8.01",
+                            "published_dt": base_dt + timedelta(minutes=20),
+                            "cik": "1234567", "source": "SEC 공시 (8-K)"}),
+        ("Business Wire", {
+            "title": "ABCD Therapeutics Announces Positive Phase 2 Results",
+            "description": "(NASDAQ: ABCD) met its primary endpoint with "
+                           "statistically significant results.",
+            "published_dt": base_dt + timedelta(minutes=10),
+            "cik": "", "source": "Business Wire"}),
+        ("PR Newswire", {
+            "title": "ABCD Therapeutics Announces Positive Phase 3 Results",
+            "description": "(NASDAQ: ABCD) positive topline results.",
+            "published_dt": base_dt + timedelta(minutes=5),
+            "cik": "", "source": "PR Newswire"}),
+    ]
+    sorted_entries = sort_catalyst_entries(
+        sort_entries, sort_by_ticker, sort_by_cik)
+    assert [e[1]["title"][:12] for e in sorted_entries] == [
+        "ABCD Therape", "ABCD Therape", "8-K - ABCD T", "General mark"]
+    assert sorted_entries[0][0] == "Business Wire"  # 강한 촉매 그룹 최신순
+
+    # 교차 확인: 같은 헤드라인의 다른 와이어와 가까운 시각의 SEC 공시.
+    cross_item = sort_entries[2][1]
+    cross_found = cross_sources(
+        cross_item, "ABCD", sort_entries, sort_by_ticker, sort_by_cik)
+    assert "SEC 8-K 공시" in cross_found
+    same_headline_entries = sort_entries + [(
+        "GlobeNewswire",
+        {"title": cross_item["title"], "description": "",
+         "published_dt": base_dt, "cik": "", "source": "GlobeNewswire"})]
+    cross_found = cross_sources(
+        cross_item, "ABCD", same_headline_entries,
+        sort_by_ticker, sort_by_cik)
+    assert cross_found[0] == "SEC 8-K 공시"
+    assert "GlobeNewswire" in cross_found
+
+    # Yahoo Finance 교차 확인: 후보 티커 헤드라인에서 같은 소식을 찾는다.
+    _YAHOO_CACHE.clear()
+    _source_reset_runtime({}, persist=False)
+    yahoo_xml = """<?xml version="1.0"?><rss><channel>
+    <item><title>ABCD Therapeutics Announces Positive Phase 2 Results</title>
+    <link>https://finance.yahoo.com/news/example</link>
+    <guid>yahoo-1</guid><pubDate>Mon, 21 Dec 2026 12:10:00 +0000</pubDate>
+    <description>ABCD met its primary endpoint.</description></item>
+    </channel></rss>"""
+    yahoo_calls = []
+
+    def yahoo_ok(url):
+        yahoo_calls.append(url)
+        return yahoo_xml
+
+    assert yahoo_cross_check(
+        "ABCD", cross_item, fetch_func=yahoo_ok, now=base_dt) == ["Yahoo Finance"]
+    # 10분 캐시: 다시 요청하지 않는다.
+    assert yahoo_cross_check(
+        "ABCD", cross_item, fetch_func=yahoo_ok,
+        now=base_dt + timedelta(minutes=5)) == ["Yahoo Finance"]
+    assert len(yahoo_calls) == 1
+    _YAHOO_CACHE.clear()
+    _source_reset_runtime({}, persist=False)
 
     # 거래정지 RSS 픽스처
     halt_raw = """<?xml version="1.0"?><rss><channel>
