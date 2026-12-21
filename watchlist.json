@@ -250,6 +250,28 @@
     "source": "SEC 공시",
     "title": "8-K - CLEVELAND-CLIFFS INC. (0000764065) (Filer)"
   },
+  "CRIS": {
+    "added_at": "2026-12-21T14:02:44.677474+00:00",
+    "catalysts": [
+      "바이아웃·매각 검토 발표"
+    ],
+    "company": "CURIS INC",
+    "exchange": "Nasdaq",
+    "link": "https://www.prnewswire.com/news-releases/curis-announces-review-of-strategic-alternatives-to-maximize-stockholder-value-and-receipt-of-nasdaq-delisting-determination-302972553.html",
+    "source": "PR Newswire",
+    "title": "Curis Announces Review of Strategic Alternatives to Maximize Stockholder Value and Receipt of Nasdaq Delisting Determination"
+  },
+  "CRML": {
+    "added_at": "2026-12-21T14:02:28.664424+00:00",
+    "catalysts": [
+      "재상장·상위 거래소 이전"
+    ],
+    "company": "Critical Metals Corp.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1951089/000121390026131140/0001213900-26-131140-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - Critical Metals Corp. (0001951089) (Filer)"
+  },
   "CSPI": {
     "added_at": "2026-12-18T22:16:49.203722+00:00",
     "catalysts": [
