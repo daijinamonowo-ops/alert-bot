@@ -4109,18 +4109,35 @@ SURGE_AUTO_RESCORE_GAP = float(
     os.environ.get("SURGE_AUTO_RESCORE_GAP", "15"))
 
 
+def _is_trading_time(now):
+    """데이장·프리장·정규장·애프터장 모든 장 시간인지 확인한다.
+
+    한국시간 월요일 10:00부터 토요일 10:00까지 연속으로 본다.
+    데이장(10:00~18:00), 프리장, 정규장, 애프터장을 모두 포함한다.
+    """
+    now_kst = now.astimezone(ZoneInfo("Asia/Seoul"))
+    wd = now_kst.weekday()  # 월=0 ... 일=6
+    if wd == 0:
+        return now_kst.hour >= 10
+    if 1 <= wd <= 4:
+        return True
+    if wd == 5:
+        return now_kst.hour < 10
+    return False
+
+
 def check_surge_alerts(alerts, ctx, dry_run=False, send_func=None,
                        now=None, scored=None, fetch_func=None,
                        market_func=None):
     """실행마다(약 2분 주기) 급등 점수 기준 이상 종목을 자동 알림한다.
 
-    같은 종목은 미국 동부 날짜가 바뀌거나 점수가 크게 오를 때만
-    다시 알린다. 주말·장외 시간에는 보내지 않는다.
+    같은 종목은 한국 날짜가 바뀌거나 점수가 크게 오를 때만
+    다시 알린다. 데이장·프리장·정규장·애프터장 모든 장 시간에 돈다.
     """
     now = now or datetime.now(timezone.utc)
     now_et = now.astimezone(ZoneInfo("America/New_York"))
     if scored is None:
-        if now_et.weekday() >= 5 or not (4 <= now_et.hour < 20):
+        if not _is_trading_time(now):
             return 0
         last = alerts.get("surge_last_scan")
         if last:
@@ -4142,7 +4159,7 @@ def check_surge_alerts(alerts, ctx, dry_run=False, send_func=None,
         scored = score_surge_candidates(
             ctx, candidates, market_func=market_func,
             max_scored=10, max_lookups=30, time_limit=60)
-    today = now_et.strftime("%Y-%m-%d")
+    today = now.astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d")
     sent_map = alerts.get("surge_alerts")
     if not isinstance(sent_map, dict):
         sent_map = {}
@@ -5207,10 +5224,8 @@ def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
     """
     now = now or datetime.now(timezone.utc)
     if scored is None:
-        # 주말·장외 시간에는 금요일 데이터로 같은 종목을 다시 알리게 되므로
-        # 자동 스캔은 미국 동부 평일 프리마켓~애프터마켓(04:00~20:00)만 돈다.
-        now_et = now.astimezone(ZoneInfo("America/New_York"))
-        if now_et.weekday() >= 5 or not (4 <= now_et.hour < 20):
+        # 데이장·프리장·정규장·애프터장 모든 장 시간에 돈다.
+        if not _is_trading_time(now):
             return 0
         last = alerts.get("accumulation_last_scan")
         if last:
@@ -5234,7 +5249,7 @@ def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
         scored = score_accumulation_candidates(
             ctx, candidates, market_func=market_func,
             max_scored=10, max_lookups=30, time_limit=60)
-    today = now.astimezone(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+    today = now.astimezone(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d")
     sent_map = alerts.get("accumulation_alerts")
     if not isinstance(sent_map, dict):
         sent_map = {}
