@@ -6242,6 +6242,28 @@ def run_once(dry_run=False):
         save_json(WATCHLIST_FILE, watchlist)
         save_json(ALERTS_FILE, alerts)
 
+    if not dry_run and not alerts.get("commands_pinned_v1"):
+        try:
+            msg = ("📌 <b>명령어</b>\n"
+                   "0827 — 도움말\n"
+                   "0827 티커 — 종합 리포트\n"
+                   "0827 매집 — 매집 순위\n"
+                   "0827 급등 — 이미 오른 종목 순위\n"
+                   "0827 목표 — 1억 목표 진행\n"
+                   "알림 티커 가격 — 가격 알림\n\n"
+                   "자동 알림: 강한 촉매 · 매집 · 급등 전 임박 신호")
+            result = send_telegram(msg)
+            mid = ((result.get("result") or {}).get("message_id"))
+            if mid:
+                pin_body = json.dumps({"chat_id": TELEGRAM_CHAT_ID, "message_id": mid, "disable_notification": True}).encode("utf-8")
+                pin_req = urllib.request.Request(f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/pinChatMessage", data=pin_body, headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(pin_req, timeout=25) as resp:
+                    resp.read()
+            alerts["commands_pinned_v1"] = True
+            persist()
+        except Exception as e:
+            log("명령어 고정 실패", repr(e))
+
     by_ticker, by_cik = load_sec_tickers()
     if not by_ticker:
         log("수집 실패", "SEC 티커 목록을 불러오지 못해 이번 실행을 중단합니다.")
