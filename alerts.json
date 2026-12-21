@@ -2,7 +2,7 @@
   "accumulation_alerts": {
     "ATER": "2026-12-18"
   },
-  "accumulation_last_scan": "2026-12-21T14:51:08.639140+00:00",
+  "accumulation_last_scan": "2026-12-21T14:56:24.203692+00:00",
   "body_retry": {
     "20261214497802en": {
       "attempts": 2,
@@ -28,11 +28,6 @@
       "attempts": 3,
       "next_retry": "2026-12-21T15:17:10.307020+00:00",
       "updated": "2026-12-21T14:47:10.307020+00:00"
-    },
-    "20261217779740es": {
-      "attempts": 3,
-      "next_retry": "2026-12-21T14:54:41.601469+00:00",
-      "updated": "2026-12-21T14:24:41.601469+00:00"
     },
     "20261217832227es": {
       "attempts": 2,
@@ -128,6 +123,11 @@
       "attempts": 2,
       "next_retry": "2026-12-21T15:15:55.043017+00:00",
       "updated": "2026-12-21T14:45:55.043017+00:00"
+    },
+    "20261221159832en": {
+      "attempts": 1,
+      "next_retry": "2026-12-21T15:25:33.343279+00:00",
+      "updated": "2026-12-21T14:55:33.343279+00:00"
     },
     "20261221210365en": {
       "attempts": 3,
@@ -444,6 +444,11 @@
       "next_retry": "2026-12-21T15:05:01.769884+00:00",
       "updated": "2026-12-21T14:35:01.769884+00:00"
     },
+    "20261221958647en": {
+      "attempts": 1,
+      "next_retry": "2026-12-21T15:25:33.310027+00:00",
+      "updated": "2026-12-21T14:55:33.310027+00:00"
+    },
     "20261221969941en": {
       "attempts": 3,
       "next_retry": "2026-12-21T15:07:53.900162+00:00",
@@ -473,11 +478,11 @@
   "commands_pinned_v1": true,
   "counter": 168,
   "globenewswire": {
-    "consecutive_blocks": 3,
-    "cooldown_until": "2026-12-21T14:52:31.676471+00:00",
+    "consecutive_blocks": 4,
+    "cooldown_until": "2026-12-21T20:52:47.266068+00:00",
     "feeds": {
       "https://www.globenewswire.com/RssFeed/orgclass/1/feedTitle/GlobeNewswire%20-%20News%20About%20Public%20Companies": {
-        "last_attempt_at": "2026-12-21T10:52:31.676471+00:00"
+        "last_attempt_at": "2026-12-21T14:52:47.266068+00:00"
       },
       "https://www.globenewswire.com/RssFeed/subjectcode/13/feedTitle/GlobeNewswire%20-%20Earnings": {
         "last_attempt_at": "2026-12-21T08:51:57.073962+00:00"
@@ -486,7 +491,7 @@
         "last_attempt_at": "2026-12-21T08:21:56.527161+00:00"
       }
     },
-    "last_attempt_at": "2026-12-21T10:52:31.676471+00:00",
+    "last_attempt_at": "2026-12-21T14:52:47.266068+00:00",
     "last_status": "http_403"
   },
   "halts": {
