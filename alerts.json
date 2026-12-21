@@ -2,7 +2,7 @@
   "accumulation_alerts": {
     "ATER": "2026-12-18"
   },
-  "accumulation_last_scan": "2026-12-21T10:50:54.219386+00:00",
+  "accumulation_last_scan": "2026-12-21T10:55:45.585334+00:00",
   "body_retry": {
     "20261217083245fr": {
       "attempts": 1,
@@ -44,6 +44,16 @@
       "next_retry": "2026-12-21T11:05:24.551158+00:00",
       "updated": "2026-12-21T10:35:24.551158+00:00"
     },
+    "20261221436480en": {
+      "attempts": 1,
+      "next_retry": "2026-12-21T11:22:32.703522+00:00",
+      "updated": "2026-12-21T10:52:32.703522+00:00"
+    },
+    "20261221495393fr": {
+      "attempts": 1,
+      "next_retry": "2026-12-21T11:22:32.755389+00:00",
+      "updated": "2026-12-21T10:52:32.755389+00:00"
+    },
     "20261221575200en": {
       "attempts": 2,
       "next_retry": "2026-12-21T11:18:45.583887+00:00",
@@ -68,11 +78,11 @@
   "commands_pinned_v1": true,
   "counter": 147,
   "globenewswire": {
-    "consecutive_blocks": 2,
-    "cooldown_until": "2026-12-21T10:51:57.073962+00:00",
+    "consecutive_blocks": 3,
+    "cooldown_until": "2026-12-21T14:52:31.676471+00:00",
     "feeds": {
       "https://www.globenewswire.com/RssFeed/orgclass/1/feedTitle/GlobeNewswire%20-%20News%20About%20Public%20Companies": {
-        "last_attempt_at": "2026-12-21T08:44:33.113645+00:00"
+        "last_attempt_at": "2026-12-21T10:52:31.676471+00:00"
       },
       "https://www.globenewswire.com/RssFeed/subjectcode/13/feedTitle/GlobeNewswire%20-%20Earnings": {
         "last_attempt_at": "2026-12-21T08:51:57.073962+00:00"
@@ -81,7 +91,7 @@
         "last_attempt_at": "2026-12-21T08:21:56.527161+00:00"
       }
     },
-    "last_attempt_at": "2026-12-21T08:51:57.073962+00:00",
+    "last_attempt_at": "2026-12-21T10:52:31.676471+00:00",
     "last_status": "http_403"
   },
   "halts": {
