@@ -171,7 +171,7 @@ CATALYST_RULES = [
     ("계약/수주", "신규 고객·프로젝트 선정", r"selected by|new customer|major customer|project award", False),
 
     # 인수합병 / 투자 / 매각
-    ("인수합병/투자", "인수·합병 확정 발표", r"definitive (merger|acquisition) agreement|merger agreement|agrees? to acquire|to be acquired by|all-stock merger|business combination agreement", True),
+    ("인수합병/투자", "인수·합병 확정 발표", r"(entered into|announces?|signs?|executed).{0,80}definitive (merger|acquisition) agreement|definitive (merger|acquisition) agreement.{0,80}(entered into|announces?|signs?)|agrees? to acquire|to be acquired by|all-stock merger|business combination agreement", True),
     ("인수합병/투자", "바이아웃·매각 검토 발표", r"(announces?|initiates?|exploring|explore|review of).{0,60}(strategic alternatives|sale of the company|take-private|buyout)|take-private proposal|buyout proposal", True),
     ("인수합병/투자", "전략적 투자", r"strategic investment|major investment|investment from|funding commitment", False),
 
