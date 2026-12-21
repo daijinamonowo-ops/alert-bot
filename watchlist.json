@@ -612,6 +612,17 @@
     "source": "SEC 공시",
     "title": "8-K - Legacy Education Inc. (0001836754) (Filer)"
   },
+  "LGHL": {
+    "added_at": "2026-12-21T13:02:52.077127+00:00",
+    "catalysts": [
+      "거래 재개"
+    ],
+    "company": "Lion Group Holding Ltd",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1806524/000121390026131130/0001213900-26-131130-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - Lion Group Holding Ltd (0001806524) (Filer)"
+  },
   "LOOP": {
     "added_at": "2026-12-21T10:04:21.363565+00:00",
     "catalysts": [
@@ -674,6 +685,17 @@
     "link": "https://www.sec.gov/Archives/edgar/data/1840616/000106299326006622/0001062993-26-006622-index.htm",
     "source": "SEC 공시 (6-K)",
     "title": "6-K - New Found Gold Corp. (0001840616) (Filer)"
+  },
+  "NRSN": {
+    "added_at": "2026-12-21T13:01:25.159431+00:00",
+    "catalysts": [
+      "긍정적인 임상 결과"
+    ],
+    "company": "NeuroSense Therapeutics Ltd.",
+    "exchange": "Nasdaq",
+    "link": "https://www.prnewswire.com/news-releases/neurosense-reports-35-lower-nerve-damage-biomarker-nfl-p0-001-with-earlier-primec-treatment-in-exploratory-phase-2b-als-analysis-302972731.html",
+    "source": "PR Newswire",
+    "title": "NeuroSense Reports 35% Lower Nerve-Damage Biomarker NfL (p<0.001) with Earlier PrimeC Treatment in Exploratory Phase 2b ALS Analysis"
   },
   "NTHI": {
     "added_at": "2026-12-18T22:17:04.507827+00:00",

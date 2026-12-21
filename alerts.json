@@ -2,7 +2,7 @@
   "accumulation_alerts": {
     "ATER": "2026-12-18"
   },
-  "accumulation_last_scan": "2026-12-21T12:57:11.622094+00:00",
+  "accumulation_last_scan": "2026-12-21T13:02:09.162911+00:00",
   "body_retry": {
     "20261217352359en": {
       "attempts": 2,
@@ -84,11 +84,6 @@
       "next_retry": "2026-12-21T13:05:20.575015+00:00",
       "updated": "2026-12-21T12:35:20.575015+00:00"
     },
-    "20261221178040en": {
-      "attempts": 3,
-      "next_retry": "2026-12-21T13:00:36.837801+00:00",
-      "updated": "2026-12-21T12:30:36.837801+00:00"
-    },
     "20261221192989en": {
       "attempts": 2,
       "next_retry": "2026-12-21T13:03:12.541556+00:00",
@@ -159,15 +154,10 @@
       "next_retry": "2026-12-21T13:25:39.858926+00:00",
       "updated": "2026-12-21T12:55:39.858926+00:00"
     },
-    "20261221449172en": {
-      "attempts": 3,
-      "next_retry": "2026-12-21T13:00:36.784152+00:00",
-      "updated": "2026-12-21T12:30:36.784152+00:00"
-    },
     "20261221470029en": {
-      "attempts": 2,
-      "next_retry": "2026-12-21T12:57:55.794003+00:00",
-      "updated": "2026-12-21T12:27:55.794003+00:00"
+      "attempts": 3,
+      "next_retry": "2026-12-21T13:28:13.720703+00:00",
+      "updated": "2026-12-21T12:58:13.720703+00:00"
     },
     "20261221526601en": {
       "attempts": 2,
@@ -190,9 +180,9 @@
       "updated": "2026-12-21T12:42:39.307557+00:00"
     },
     "20261221610784en": {
-      "attempts": 2,
-      "next_retry": "2026-12-21T12:57:55.672231+00:00",
-      "updated": "2026-12-21T12:27:55.672231+00:00"
+      "attempts": 3,
+      "next_retry": "2026-12-21T13:28:13.531846+00:00",
+      "updated": "2026-12-21T12:58:13.531846+00:00"
     },
     "20261221629293en": {
       "attempts": 1,
@@ -205,9 +195,9 @@
       "updated": "2026-12-21T12:35:20.609018+00:00"
     },
     "20261221641237en": {
-      "attempts": 2,
-      "next_retry": "2026-12-21T12:57:55.723924+00:00",
-      "updated": "2026-12-21T12:27:55.723924+00:00"
+      "attempts": 3,
+      "next_retry": "2026-12-21T13:28:13.574170+00:00",
+      "updated": "2026-12-21T12:58:13.574170+00:00"
     },
     "20261221655781en": {
       "attempts": 3,
@@ -235,9 +225,9 @@
       "updated": "2026-12-21T12:34:01.393779+00:00"
     },
     "20261221797655en": {
-      "attempts": 2,
-      "next_retry": "2026-12-21T12:57:55.853828+00:00",
-      "updated": "2026-12-21T12:27:55.853828+00:00"
+      "attempts": 3,
+      "next_retry": "2026-12-21T13:28:13.786598+00:00",
+      "updated": "2026-12-21T12:58:13.786598+00:00"
     },
     "20261221842237en": {
       "attempts": 2,
@@ -306,7 +296,7 @@
     }
   },
   "commands_pinned_v1": true,
-  "counter": 157,
+  "counter": 160,
   "globenewswire": {
     "consecutive_blocks": 3,
     "cooldown_until": "2026-12-21T14:52:31.676471+00:00",
@@ -483,6 +473,7 @@
     "form4|urn:tag:sec.gov,2008:accession-number=0001193125-26-503770|YSG": "2026-12-21T11:15:51.565399+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001213900-26-131091|XTIA": "2026-12-21T11:05:32.777182+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001510281-26-000558|TCPC": "2026-12-19T00:58:08.062699+00:00",
+    "form4|urn:tag:sec.gov,2008:accession-number=0001753926-26-002460|VANI": "2026-12-21T13:01:31.179604+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001865200-26-000116|ANGX": "2026-12-18T23:12:24.601997+00:00",
     "halt|AZI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:25.527421+00:00",
     "halt|BDRX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:28.504703+00:00",
@@ -503,6 +494,7 @@
     "headline|6 k ac immune sa 0001651625 filer|ACIU": "2026-12-21T12:06:19.827240+00:00",
     "headline|6 k can fite biopharma ltd 0001536196 filer|CANF": "2026-12-21T12:05:39.725942+00:00",
     "headline|6 k evaxion a s 0001828253 filer|EVAX": "2026-12-21T12:05:57.319170+00:00",
+    "headline|6 k lion group holding ltd 0001806524 filer|LGHL": "2026-12-21T13:02:34.428767+00:00",
     "headline|6 k new found gold corp 0001840616 filer|NFGC": "2026-12-21T12:00:16.992695+00:00",
     "headline|8 k aleanna inc 0001845123 filer|ANNA": "2026-12-21T11:24:40.805647+00:00",
     "headline|8 k definitive healthcare corp 0001861795 filer|DH": "2026-12-21T12:02:48.254694+00:00",
@@ -510,6 +502,7 @@
     "headline|hepsiburada announces intent to delist american depositary shares from nasdaq and deregister with the sec|HEPS": "2026-12-19T00:47:44.104927+00:00",
     "headline|iht fiscal first three quarter revenues and pre depreciation income jump|IHT": "2026-12-19T00:47:36.501059+00:00",
     "headline|loop industries welcomes canada india trade milestone highlights us 146 million investment in gujarat|LOOP": "2026-12-21T10:04:07.140523+00:00",
+    "headline|neurosense reports 35 lower nerve damage biomarker nfl p 0 001 with earlier primec treatment in exploratory phase 2b als analysis|NRSN": "2026-12-21T13:01:11.865765+00:00",
     "headline|pharmala announces termination of license agreement with jupiter neurosciences and return of u s rights to ala 002|JUNS": "2026-12-19T00:47:39.053347+00:00",
     "headline|rezolve ai sets out five point plan for profitable growth in 2027|RZLV": "2026-12-19T18:03:54.407985+00:00",
     "headline|token cat limited announces receipt of nasdaq minimum bid price deficiency notice|TC": "2026-12-19T00:47:54.582343+00:00",
@@ -536,6 +529,8 @@
     "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html|CAPS": "2026-12-18T22:16:03.260909+00:00",
     "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html|RS": "2026-12-18T22:16:02.307762+00:00",
     "https://www.prnewswire.com/news-releases/mosaic-announces-quarterly-dividend-of-0-22-per-share-302971867.html|MOS": "2026-12-18T22:16:09.628935+00:00",
+    "https://www.prnewswire.com/news-releases/neurosense-reports-35-lower-nerve-damage-biomarker-nfl-p0-001-with-earlier-primec-treatment-in-exploratory-phase-2b-als-analysis-302972731.html|NRSN": "2026-12-21T13:01:11.865765+00:00",
+    "https://www.prnewswire.com/news-releases/neurosense-reports-35-lower-nerve-damage-biomarker-nfl-p0-001-with-earlier-primec-treatment-in-exploratory-phase-2b-als-analysis-302972731.html|NRSN|detail": "2026-12-21T13:01:24.754199+00:00",
     "resume|AZI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:26.597980+00:00",
     "resume|BDRX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:29.613509+00:00",
     "resume|BGLC|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:35.834179+00:00",
@@ -610,6 +605,8 @@
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-130992|HCTI": "2026-12-18T22:16:11.484306+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-131116|CANF": "2026-12-21T12:05:39.725942+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-131116|CANF|detail": "2026-12-21T12:05:55.321093+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001213900-26-131130|LGHL": "2026-12-21T13:02:34.428767+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001213900-26-131130|LGHL|detail": "2026-12-21T13:02:51.671862+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001214659-26-015641|GPUS": "2026-12-18T22:18:22.997378+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001214659-26-015641|GPUS-PD": "2026-12-18T22:18:23.947545+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001398344-26-022016|SRV": "2026-12-18T22:17:58.745357+00:00",
