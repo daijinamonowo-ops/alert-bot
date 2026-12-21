@@ -631,6 +631,17 @@
     "source": "GlobeNewswire",
     "title": "PharmAla Announces Termination of License Agreement with Jupiter Neurosciences and Return of U.S. Rights to ALA-002"
   },
+  "KACQ-UN": {
+    "added_at": "2026-12-21T22:26:29.908443+00:00",
+    "catalysts": [
+      "재상장·상위 거래소 이전"
+    ],
+    "company": "Kartoon Studios Acquisition Corp",
+    "exchange": "NYSE",
+    "link": "https://www.sec.gov/Archives/edgar/data/2160422/000110465926139729/0001104659-26-139729-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Kartoon Studios Acquisition Corp (0002160422) (Filer)"
+  },
   "KOD": {
     "added_at": "2026-12-18T22:18:01.581643+00:00",
     "catalysts": [

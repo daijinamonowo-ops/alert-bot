@@ -2,7 +2,7 @@
   "accumulation_alerts": {
     "ATER": "2026-12-18"
   },
-  "accumulation_last_scan": "2026-12-21T22:23:10.963410+00:00",
+  "accumulation_last_scan": "2026-12-21T22:28:04.331186+00:00",
   "body_retry": {
     "20261218807750en": {
       "attempts": 3,
@@ -85,9 +85,9 @@
       "updated": "2026-12-21T22:23:23.242078+00:00"
     },
     "20261221412002en": {
-      "attempts": 1,
-      "next_retry": "2026-12-21T22:26:06.902166+00:00",
-      "updated": "2026-12-21T21:56:06.902166+00:00"
+      "attempts": 2,
+      "next_retry": "2026-12-21T22:56:31.977714+00:00",
+      "updated": "2026-12-21T22:26:31.977714+00:00"
     },
     "20261221419116it": {
       "attempts": 3,
@@ -120,14 +120,14 @@
       "updated": "2026-12-21T22:06:29.936320+00:00"
     },
     "20261221512243de": {
-      "attempts": 2,
-      "next_retry": "2026-12-21T22:28:02.690993+00:00",
-      "updated": "2026-12-21T21:58:02.690993+00:00"
+      "attempts": 3,
+      "next_retry": "2026-12-21T22:58:37.495297+00:00",
+      "updated": "2026-12-21T22:28:37.495297+00:00"
     },
     "20261221536085en": {
-      "attempts": 2,
-      "next_retry": "2026-12-21T22:28:02.907811+00:00",
-      "updated": "2026-12-21T21:58:02.907811+00:00"
+      "attempts": 3,
+      "next_retry": "2026-12-21T22:58:37.585026+00:00",
+      "updated": "2026-12-21T22:28:37.585026+00:00"
     },
     "20261221536240en": {
       "attempts": 2,
@@ -195,9 +195,9 @@
       "updated": "2026-12-21T22:17:19.497484+00:00"
     },
     "20261221839250en": {
-      "attempts": 2,
-      "next_retry": "2026-12-21T22:28:02.793248+00:00",
-      "updated": "2026-12-21T21:58:02.793248+00:00"
+      "attempts": 3,
+      "next_retry": "2026-12-21T22:58:37.519040+00:00",
+      "updated": "2026-12-21T22:28:37.519040+00:00"
     },
     "20261221859231en": {
       "attempts": 3,
@@ -215,13 +215,13 @@
       "updated": "2026-12-21T22:19:38.590888+00:00"
     },
     "20261221995813en": {
-      "attempts": 2,
-      "next_retry": "2026-12-21T22:28:02.624865+00:00",
-      "updated": "2026-12-21T21:58:02.624865+00:00"
+      "attempts": 3,
+      "next_retry": "2026-12-21T22:58:37.464405+00:00",
+      "updated": "2026-12-21T22:28:37.464405+00:00"
     }
   },
   "commands_pinned_v1": true,
-  "counter": 175,
+  "counter": 176,
   "globenewswire": {
     "consecutive_blocks": 5,
     "cooldown_until": "2026-12-22T02:53:17.480768+00:00",
@@ -448,6 +448,7 @@
     "headline|8 k autolus therapeutics plc 0001730463 filer|AUTL": "2026-12-21T21:11:08.853639+00:00",
     "headline|8 k definitive healthcare corp 0001861795 filer|DH": "2026-12-21T12:02:48.254694+00:00",
     "headline|8 k eledon pharmaceuticals inc 0001404281 filer|ELDN": "2026-12-21T11:19:50.386098+00:00",
+    "headline|8 k kartoon studios acquisition corp 0002160422 filer|KACQ-UN": "2026-12-21T22:26:17.082236+00:00",
     "headline|alzamend neuro announces full data from massachusetts general hospital brain imaging study al001 bioequivalent to lithium carbonate in the blood with favorable trends in brain lithium delivery|ALZN": "2026-12-21T13:28:58.998515+00:00",
     "headline|curis announces review of strategic alternatives to maximize stockholder value and receipt of nasdaq delisting determination|CRIS": "2026-12-21T14:02:32.300406+00:00",
     "headline|hepsiburada announces intent to delist american depositary shares from nasdaq and deregister with the sec|HEPS": "2026-12-19T00:47:44.104927+00:00",
@@ -520,6 +521,8 @@
     "urn:tag:sec.gov,2008:accession-number=0001104659-26-139152|STC": "2026-12-18T22:18:31.558991+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001104659-26-139189|UAMY": "2026-12-18T22:17:13.442322+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001104659-26-139197|CSPI": "2026-12-18T22:16:49.203707+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139729|KACQ-UN": "2026-12-21T22:26:17.082236+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139729|KACQ-UN|detail": "2026-12-21T22:26:29.500980+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001140361-26-048855|TLRY": "2026-12-18T22:28:20.480125+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001171843-26-008174|OBMT": "2026-12-18T22:17:15.267097+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001171843-26-008189|EVAX": "2026-12-21T12:05:57.319170+00:00",
