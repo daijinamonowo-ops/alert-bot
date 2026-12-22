@@ -2,7 +2,7 @@
   "accumulation_alerts": {
     "ATER": "2026-12-18"
   },
-  "accumulation_last_scan": "2026-12-22T13:55:52.107961+00:00",
+  "accumulation_last_scan": "2026-12-22T14:01:01.436466+00:00",
   "body_cooldowns": {
     "Business Wire": {
       "consecutive_blocks": 6,
@@ -116,6 +116,11 @@
       "attempts": 0,
       "next_retry": "2026-12-22T15:41:04.661333+00:00",
       "updated": "2026-12-22T13:41:05.128178+00:00"
+    },
+    "20261221123120fr": {
+      "attempts": 0,
+      "next_retry": "2026-12-22T15:41:04.661333+00:00",
+      "updated": "2026-12-22T13:57:27.285229+00:00"
     },
     "20261221138806en": {
       "attempts": 0,
@@ -251,6 +256,11 @@
       "attempts": 0,
       "next_retry": "2026-12-22T15:41:04.661333+00:00",
       "updated": "2026-12-22T13:41:05.026341+00:00"
+    },
+    "20261222071490en": {
+      "attempts": 0,
+      "next_retry": "2026-12-22T15:41:04.661333+00:00",
+      "updated": "2026-12-22T13:57:27.287043+00:00"
     },
     "20261222082944en": {
       "attempts": 0,
@@ -919,7 +929,7 @@
     }
   },
   "commands_pinned_v1": true,
-  "counter": 184,
+  "counter": 185,
   "globenewswire": {
     "consecutive_blocks": 4,
     "cooldown_until": "2026-12-22T16:03:18.497985+00:00",
@@ -1150,6 +1160,7 @@
     "headline|6 k ac immune sa 0001651625 filer|ACIU": "2026-12-21T12:06:19.827240+00:00",
     "headline|6 k can fite biopharma ltd 0001536196 filer|CANF": "2026-12-21T12:05:39.725942+00:00",
     "headline|6 k critical metals corp 0001951089 filer|CRML": "2026-12-21T14:02:14.377066+00:00",
+    "headline|6 k cuprina holdings cayman ltd 0001995704 filer|CUPR": "2026-12-22T14:01:20.636597+00:00",
     "headline|6 k evaxion a s 0001828253 filer|EVAX": "2026-12-21T12:05:57.319170+00:00",
     "headline|6 k genenta science s p a 0001838716 filer|SAEN": "2026-12-21T22:09:07.586217+00:00",
     "headline|6 k lion group holding ltd 0001806524 filer|LGHL": "2026-12-21T13:02:34.428767+00:00",
@@ -1323,6 +1334,8 @@
     "urn:tag:sec.gov,2008:accession-number=0001493152-26-057490|TNXP": "2026-12-18T22:16:13.221217+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001493152-26-057695|SAEN": "2026-12-21T22:09:07.586217+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001493152-26-057695|SAEN|detail": "2026-12-21T22:09:27.886641+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057796|CUPR": "2026-12-22T14:01:20.636597+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057796|CUPR|detail": "2026-12-22T14:01:51.168652+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001628280-26-080412|ABOS": "2026-12-18T22:18:48.825004+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001628280-26-080453|PZZA": "2026-12-18T22:17:56.471145+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001628280-26-080461|BETR": "2026-12-18T22:17:41.307764+00:00",
