@@ -121,6 +121,12 @@ GNW_COOLDOWN_MAX_SECONDS = int(os.environ.get("GNW_COOLDOWN_MAX_SECONDS", "21600
 # 그 외 소스도 403/429면 그 소스만 쉬고 나머지는 계속 수집한다.
 SOURCE_COOLDOWN_BASE_SECONDS = int(os.environ.get("SOURCE_COOLDOWN_BASE_SECONDS", "900"))
 SOURCE_COOLDOWN_MAX_SECONDS = int(os.environ.get("SOURCE_COOLDOWN_MAX_SECONDS", "7200"))
+# 원문 본문 수집 서킷 브레이커: 본문이 403/429로 막히면 그 소스의
+# 본문 수집만 쉬고 피드 수집과 다른 소스는 그대로 계속한다.
+# 기본 30분은 원문 재시도 간격(30분)과 맞춰, 보류 항목이 다시
+# 돌아올 때쯤 서킷이 풀리게 한다. 반복되면 2배씩, 최대 2시간.
+BODY_COOLDOWN_BASE_SECONDS = int(os.environ.get("BODY_COOLDOWN_BASE_SECONDS", "1800"))
+BODY_COOLDOWN_MAX_SECONDS = int(os.environ.get("BODY_COOLDOWN_MAX_SECONDS", "7200"))
 # Yahoo Finance 티커별 헤드라인 RSS. 전체 시장 발견용이 아니라
 # 강한 촉매 후보의 교차 확인용으로만, 후보당 1회·10분 캐시로 쓴다.
 YAHOO_HEADLINE_RSS = ("https://feeds.finance.yahoo.com/rss/2.0/headline"
@@ -277,7 +283,8 @@ def decode_bytes(raw, content_encoding="", content_type=""):
         return raw.decode("utf-8", errors="replace")
 
 
-def fetch_text(url, headers=None, timeout=25, retries=3):
+def fetch_text(url, headers=None, timeout=25, retries=3,
+               retry_http_codes=(408, 429, 500, 502, 503, 504)):
     """HTTP GET. gzip 자동 해제, 일시적 오류 재시도."""
     req_headers = {
         "User-Agent": SEC_USER_AGENT,
@@ -299,7 +306,7 @@ def fetch_text(url, headers=None, timeout=25, retries=3):
                 )
         except urllib.error.HTTPError as e:
             last_error = e
-            if e.code not in (408, 429, 500, 502, 503, 504) or attempt == retries:
+            if e.code not in retry_http_codes or attempt == retries:
                 raise
             retry_after = e.headers.get("Retry-After", "") if e.headers else ""
             wait = min(float(retry_after), 30) if retry_after.isdigit() else attempt * 2
@@ -2053,6 +2060,197 @@ def _fetch_feed_with_cooldown(url, source, limit, fetch_func, now):
     return items
 
 
+# ============================================================
+# 원문 본문 수집 서킷 브레이커 (피드 쿨다운과 분리)
+# - 본문 수집이 403/429로 막히면 그 소스의 본문 수집만 쉰다.
+#   피드 수집(source_cooldowns)과 다른 소스는 그대로 계속한다.
+# - 서킷이 열린 동안 같은 소스 항목은 네트워크를 치지 않고
+#   BodyCircuitOpen으로 보류해, 기존 원문 재시도 예약으로 넘긴다.
+# - 상태는 alerts.json의 body_cooldowns 키에 남겨 다음 실행에서도
+#   이어진다. seen 등 다른 상태는 건드리지 않는다.
+# ============================================================
+class BodyCircuitOpen(Exception):
+    """서킷이 열려 본문 수집을 건너뛴 경우. 실제 시도는 하지 않았다."""
+
+    def __init__(self, source, cooldown_until):
+        super().__init__(f"{source} 원문 수집 서킷 열림")
+        self.source = source
+        self.cooldown_until = cooldown_until
+
+
+_BODY_RUNTIME = {
+    "loaded": False,
+    "state": {},
+    "persist": True,
+    "skip_logged": {},
+    "lock": threading.Lock(),
+}
+
+
+def _body_source_key(item):
+    source = str((item or {}).get("source") or "").strip()
+    if source.startswith("SEC 공시"):
+        return "SEC 공시"
+    if source:
+        return source
+    host = urllib.parse.urlparse(
+        str((item or {}).get("link") or "")).netloc.lower()
+    return host or "뉴스 원문"
+
+
+def _body_info_event_time(info):
+    times = [t for t in (_gnw_parse_time((info or {}).get("last_success_at")),
+                         _gnw_parse_time((info or {}).get("last_attempt_at")))
+             if t is not None]
+    return max(times) if times else None
+
+
+def _body_merge_state(existing, new):
+    """겹친 실행끼리 서킷 상태가 뒤로 가지 않게 병합한다.
+
+    더 최근 사건(차단 시도/회복 성공)이 이기고, 시각이 같거나
+    없으면 더 긴 쿨다운이 이긴다.
+    """
+    merged = {}
+    for state in (existing or {}, new or {}):
+        if not isinstance(state, dict):
+            continue
+        for source, info in state.items():
+            if not isinstance(info, dict):
+                continue
+            current = merged.get(source)
+            if not current:
+                merged[source] = dict(info)
+                continue
+            cur_event = _body_info_event_time(current)
+            new_event = _body_info_event_time(info)
+            if new_event and (cur_event is None or new_event > cur_event):
+                merged[source] = dict(info)
+            elif new_event == cur_event:
+                cur_cool = _gnw_parse_time(current.get("cooldown_until"))
+                new_cool = _gnw_parse_time(info.get("cooldown_until"))
+                if new_cool and (cur_cool is None or new_cool > cur_cool):
+                    merged[source] = dict(info)
+    return merged
+
+
+def _body_reset_runtime(state=None, persist=True):
+    with _BODY_RUNTIME["lock"]:
+        _BODY_RUNTIME["loaded"] = True
+        _BODY_RUNTIME["state"] = _body_merge_state({}, state or {})
+        _BODY_RUNTIME["persist"] = bool(persist)
+        _BODY_RUNTIME["skip_logged"] = {}
+
+
+def _body_state():
+    if not _BODY_RUNTIME["loaded"]:
+        alerts = load_json(ALERTS_FILE, {})
+        state = alerts.get("body_cooldowns") if isinstance(alerts, dict) else {}
+        _BODY_RUNTIME["state"] = _body_merge_state({}, state or {})
+        _BODY_RUNTIME["loaded"] = True
+    return _BODY_RUNTIME["state"]
+
+
+def _body_init_from_alerts(alerts, persist=True):
+    state = (alerts or {}).get("body_cooldowns") or {}
+    with _BODY_RUNTIME["lock"]:
+        _BODY_RUNTIME["state"] = _body_merge_state(_body_state(), state)
+        _BODY_RUNTIME["loaded"] = True
+        _BODY_RUNTIME["persist"] = bool(persist)
+
+
+def _body_persist_state():
+    if not _BODY_RUNTIME.get("persist", True):
+        return
+    try:
+        alerts = load_json(ALERTS_FILE, {})
+        if not isinstance(alerts, dict):
+            alerts = {}
+        merged = _body_merge_state(
+            alerts.get("body_cooldowns") or {}, _body_state())
+        alerts["body_cooldowns"] = merged
+        _BODY_RUNTIME["state"] = merged
+        save_json(ALERTS_FILE, alerts)
+    except Exception as e:
+        log("원문 서킷 상태 저장 실패", repr(e))
+
+
+def _body_cooldown_seconds(consecutive_blocks, retry_after=None):
+    n = max(1, int(consecutive_blocks or 1))
+    seconds = min(BODY_COOLDOWN_BASE_SECONDS * (2 ** (n - 1)),
+                  BODY_COOLDOWN_MAX_SECONDS)
+    if retry_after is not None:
+        seconds = max(seconds, min(int(retry_after), 7 * 24 * 3600))
+    return seconds
+
+
+def _fetch_body_with_circuit(source, fetch_callable, now=None):
+    """본문 수집을 서킷 브레이커로 감싼다.
+
+    서킷이 열려 있으면 시도 없이 BodyCircuitOpen을 던진다.
+    403/429면 서킷을 열고 원래 HTTPError를 다시 던진다(그 항목은
+    실제로 시도한 실패라 기존 재시도 횟수를 소비한다).
+    성공하면 차단 기록을 지운다. 다른 오류는 그대로 통과시킨다.
+    """
+    now = _gnw_parse_time(now) or datetime.now(timezone.utc)
+    with _BODY_RUNTIME["lock"]:
+        info = dict(_body_state().get(source) or {})
+        cooldown_until = _gnw_parse_time(info.get("cooldown_until"))
+        if cooldown_until and cooldown_until > now:
+            if _BODY_RUNTIME["skip_logged"].get(source) != cooldown_until:
+                _BODY_RUNTIME["skip_logged"][source] = cooldown_until
+                wait = max(1, round(
+                    (cooldown_until - now).total_seconds() / 60))
+                log("원문 수집 스킵", source,
+                    f"403/429 서킷 열림, 약 {wait}분 뒤 재시도")
+            raise BodyCircuitOpen(source, cooldown_until)
+    try:
+        body = fetch_callable()
+    except urllib.error.HTTPError as e:
+        if e.code not in (403, 429):
+            raise
+        retry_after = None
+        try:
+            retry_after = _gnw_retry_after_seconds(
+                e.headers.get("Retry-After", "") if e.headers else "", now)
+        except Exception:
+            retry_after = None
+        with _BODY_RUNTIME["lock"]:
+            state = _body_state()
+            blocks = int((state.get(source) or {}).get(
+                "consecutive_blocks") or 0) + 1
+            cooldown = _body_cooldown_seconds(blocks, retry_after)
+            state[source] = {
+                "consecutive_blocks": blocks,
+                "cooldown_until": (now + timedelta(
+                    seconds=cooldown)).isoformat(),
+                "last_status": f"http_{e.code}",
+                "last_attempt_at": now.isoformat(),
+            }
+            _BODY_RUNTIME["skip_logged"].pop(source, None)
+        _body_persist_state()
+        log("원문 수집 차단", source,
+            f"HTTP {e.code}, 본문 수집만 약 "
+            f"{max(1, round(cooldown / 60))}분 쉼")
+        raise
+    with _BODY_RUNTIME["lock"]:
+        state = _body_state()
+        was_blocked = bool((state.get(source) or {}).get(
+            "consecutive_blocks"))
+        if was_blocked or (state.get(source) or {}).get("cooldown_until"):
+            state[source] = {
+                "consecutive_blocks": 0,
+                "cooldown_until": None,
+                "last_status": "ok",
+                "last_attempt_at": now.isoformat(),
+                "last_success_at": now.isoformat(),
+            }
+    if was_blocked:
+        _body_persist_state()
+        log("원문 수집 회복", source, "서킷 뒤 본문 수집 정상 복귀")
+    return body
+
+
 _YAHOO_CACHE = {}
 
 
@@ -2365,6 +2563,8 @@ def _new_funnel():
         "exchange_excluded": 0, "security_excluded": 0,
         "price_excluded": 0, "duplicate_skip": 0, "alerts_sent": 0,
         "verify_excluded": 0,
+        "body_retry_scheduled": 0, "body_circuit_held": 0,
+        "body_retry_give_up": 0, "body_retry_waiting": 0,
         "age_5m": 0, "age_30m": 0, "age_old": 0, "age_unknown": 0,
         "source_latest": {},
         "strong_excluded_examples": [], "general_only_examples": [],
@@ -2385,6 +2585,9 @@ def _funnel_log_lines(funnel):
         "(일반 촉매만 {general_only}) · 티커 확인 불가 {no_ticker} · "
         "거래소 제외 {exchange_excluded} · 증권종류 제외 {security_excluded} · "
         "가격 범위 제외 {price_excluded} · 원문 검증 제외 {verify_excluded} · 중복 스킵 {duplicate_skip} · "
+        "원문 재시도 보류 {body_retry_scheduled}건"
+        "(서킷 보류 {body_circuit_held}건) · 재시도 대기 중 {body_retry_waiting}건 · "
+        "재시도 포기 {body_retry_give_up}건 · "
         "알림 발송 {alerts_sent} "
         "(보도자료·SEC 8-K/6-K만, 제외 건수는 티커 기준, "
         "Form 4·13D·거래정지 제외)".format(**funnel)
@@ -2442,15 +2645,19 @@ def _doc_priority(name, doc_type):
     return 4
 
 
-def fetch_sec_filing_body(item, max_docs=6, timeout=30):
+def _fetch_sec_filing_body_raw(item, max_docs=6, timeout=30):
     base = sec_filing_base(item.get("link", ""), item.get("description", ""))
     if not base:
         # 인덱스를 만들 수 없으면 링크 페이지 자체라도 읽는다.
         if item.get("link"):
-            return clean_text(fetch_text(item["link"], timeout=timeout))[:300_000]
+            return clean_text(fetch_text(
+                item["link"], timeout=timeout,
+                retry_http_codes=(408, 500, 502, 503, 504)))[:300_000]
         return ""
 
-    index = json.loads(fetch_text(base + "index.json", headers={"Accept": "application/json"}, timeout=timeout))
+    index = json.loads(fetch_text(
+        base + "index.json", headers={"Accept": "application/json"},
+        timeout=timeout, retry_http_codes=(408, 500, 502, 503, 504)))
     docs = index.get("directory", {}).get("item", [])
     candidates = []
     for doc in docs:
@@ -2470,7 +2677,14 @@ def fetch_sec_filing_body(item, max_docs=6, timeout=30):
         url = base + urllib.parse.quote(name)
         try:
             time.sleep(0.12)  # SEC 권장 요청 간격 준수
-            text = clean_text(fetch_text(url, timeout=timeout))
+            text = clean_text(fetch_text(
+                url, timeout=timeout,
+                retry_http_codes=(408, 500, 502, 503, 504)))
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 429):
+                raise  # 서킷 브레이커가 받아 SEC 본문 수집을 쉰다.
+            log("수집 실패", "SEC 첨부문서", url, repr(e))
+            continue
         except Exception as e:
             log("수집 실패", "SEC 첨부문서", url, repr(e))
             continue
@@ -2483,10 +2697,24 @@ def fetch_sec_filing_body(item, max_docs=6, timeout=30):
     return "\n\n".join(chunks)
 
 
-def fetch_pr_body(item):
+def fetch_sec_filing_body(item, max_docs=6, timeout=30, now=None):
+    return _fetch_body_with_circuit(
+        "SEC 공시",
+        lambda: _fetch_sec_filing_body_raw(
+            item, max_docs=max_docs, timeout=timeout),
+        now=now)
+
+
+def fetch_pr_body(item, now=None):
     if not item.get("link"):
         return ""
-    return clean_text(fetch_text(item["link"], timeout=30))[:300_000]
+    # 429는 내부 재시도하지 않고 서킷 브레이커에 바로 넘긴다.
+    return _fetch_body_with_circuit(
+        _body_source_key(item),
+        lambda: clean_text(fetch_text(
+            item["link"], timeout=30,
+            retry_http_codes=(408, 500, 502, 503, 504)))[:300_000],
+        now=now)
 
 
 def catalyst_text(item, full_text):
@@ -2630,14 +2858,22 @@ def enrich_item(item, by_ticker, by_cik):
     GlobeNewswire는 차단 방지를 위해 제목·요약에서 강한 촉매 후보가
     잡힌 항목만 원문을 읽는다. 원문 수집이 실패하면
     item["_body_fetch_failed"]를 세워 재시도를 예약할 수 있게 한다.
+    서킷이 열려 시도 없이 건너뛴 경우 item["_body_circuit_open"]도
+    세워, 재시도 횟수를 소비하지 않고 보류하게 한다.
     """
     base_text = f"{item['title']}\n{item['description']}"
     item["_body_fetch_failed"] = False
+    item["_body_circuit_open"] = False
+    item["_body_circuit_until"] = None
     if item.get("body"):
         return f"{base_text}\n{item.get('body', '')}"
     if item["source"].startswith("SEC 공시"):
         try:
             item["body"] = fetch_sec_filing_body(item)
+        except BodyCircuitOpen as e:
+            item["_body_fetch_failed"] = True
+            item["_body_circuit_open"] = True
+            item["_body_circuit_until"] = e.cooldown_until
         except Exception as e:
             item["_body_fetch_failed"] = True
             log("수집 실패", "SEC 공시 본문", item.get("link", ""), repr(e))
@@ -2647,6 +2883,10 @@ def enrich_item(item, by_ticker, by_cik):
     else:
         try:
             item["body"] = fetch_pr_body(item)
+        except BodyCircuitOpen as e:
+            item["_body_fetch_failed"] = True
+            item["_body_circuit_open"] = True
+            item["_body_circuit_until"] = e.cooldown_until
         except Exception as e:
             item["_body_fetch_failed"] = True
             log("수집 실패", "뉴스 원문", item.get("link", ""), repr(e))
@@ -2678,19 +2918,26 @@ def _body_retry_next(state, now):
     return "retry", attempts
 
 
-def _body_retry_schedule(state, now):
+def _body_retry_schedule(state, now, count_attempt=True, retry_at=None):
     """원문 수집이 또 실패했을 때의 새 재시도 상태를 만든다.
 
     (새 상태, 예약 여부)를 돌려준다. 예약 여부가 False면 재시도를
     다 쓴 것이므로 호출 쪽이 항목을 seen으로 확정하면 된다.
+    서킷이 열려 시도 없이 건너뛴 보류는 count_attempt=False로
+    횟수를 소비하지 않고, retry_at(서킷 종료 시각)에 다시 본다.
     """
-    attempts = int((state or {}).get("attempts", 0) or 0) + 1
-    if attempts > BODY_RETRY_MAX:
-        return None, False
+    attempts = int((state or {}).get("attempts", 0) or 0)
+    if count_attempt:
+        attempts += 1
+        if attempts > BODY_RETRY_MAX:
+            return None, False
+    next_retry = retry_at or (now + timedelta(
+        minutes=BODY_RETRY_INTERVAL_MIN))
+    if next_retry <= now:
+        next_retry = now + timedelta(minutes=BODY_RETRY_INTERVAL_MIN)
     return {
         "attempts": attempts,
-        "next_retry": (now + timedelta(
-            minutes=BODY_RETRY_INTERVAL_MIN)).isoformat(),
+        "next_retry": next_retry.isoformat(),
         "updated": now.isoformat(),
     }, True
 
@@ -7623,6 +7870,7 @@ def run_once(dry_run=False):
 
     _gnw_init_from_alerts(alerts, persist=not dry_run)
     _source_init_from_alerts(alerts, persist=not dry_run)
+    _body_init_from_alerts(alerts, persist=not dry_run)
 
     def persist():
         alerts["counter"] = counter
@@ -7633,6 +7881,8 @@ def run_once(dry_run=False):
             alerts.get("globenewswire") or {}, _gnw_state())
         alerts["source_cooldowns"] = _source_merge_state(
             alerts.get("source_cooldowns") or {}, _source_state())
+        alerts["body_cooldowns"] = _body_merge_state(
+            alerts.get("body_cooldowns") or {}, _body_state())
         save_json(SEEN_FILE, seen)
         save_json(WATCHLIST_FILE, watchlist)
         save_json(ALERTS_FILE, alerts)
@@ -7815,19 +8065,32 @@ def run_once(dry_run=False):
         예약했으면 True( seen에 넣지 않음), 재시도를 다 썼으면 False.
         """
         now = datetime.now(timezone.utc)
+        circuit_open = bool(item.get("_body_circuit_open"))
         new_state, scheduled = _body_retry_schedule(
-            body_retry.get(item_id), now)
+            body_retry.get(item_id), now,
+            count_attempt=not circuit_open,
+            retry_at=item.get("_body_circuit_until") if circuit_open else None)
         if not scheduled:
             body_retry.pop(item_id, None)
+            funnel["body_retry_give_up"] += 1
             log("원문 실패 재시도 포기", source,
                 f"{BODY_RETRY_MAX}회 재시도 후에도 원문을 못 읽어 확정",
                 item["title"][:120])
             return False
         body_retry[item_id] = new_state
-        log("원문 실패 보류", source,
-            f"재시도 {new_state['attempts']}/{BODY_RETRY_MAX} 예약, "
-            f"{BODY_RETRY_INTERVAL_MIN}분 뒤 다시 봄",
-            item["title"][:120])
+        funnel["body_retry_scheduled"] += 1
+        if circuit_open:
+            funnel["body_circuit_held"] += 1
+            log("원문 서킷 보류", source,
+                f"시도 없이 보류, 재시도 횟수 유지 "
+                f"({new_state['attempts']}/{BODY_RETRY_MAX}), "
+                f"서킷 풀리면 다시 봄",
+                item["title"][:120])
+        else:
+            log("원문 실패 보류", source,
+                f"재시도 {new_state['attempts']}/{BODY_RETRY_MAX} 예약, "
+                f"{BODY_RETRY_INTERVAL_MIN}분 뒤 다시 봄",
+                item["title"][:120])
         return True
 
     for source, item in entries:
@@ -7858,6 +8121,7 @@ def run_once(dry_run=False):
         if retry_action == "wait":
             # 원문 재시도 시각 전이라 이번 실행에서는 건드리지 않는다.
             funnel["seen_skip"] += 1
+            funnel["body_retry_waiting"] += 1
             continue
         funnel["new_items"] += 1
         if published_dt:
@@ -9409,6 +9673,107 @@ def self_test():
     assert retry_state["attempts"] == BODY_RETRY_MAX
     retry_state, retry_ok = _body_retry_schedule(retry_state, retry_now)
     assert not retry_ok and retry_state is None
+
+    # 원문 본문 서킷 브레이커: 403이면 그 소스 본문만 쉬고,
+    # 같은 소스 다음 항목은 시도 없이 보류, 다른 소스는 계속 읽는다.
+    circuit_now = datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc)
+    _body_reset_runtime({}, persist=False)
+    bw_calls = []
+    def bw_403():
+        bw_calls.append(1)
+        raise urllib.error.HTTPError(
+            "https://www.businesswire.com/example", 403, "Forbidden",
+            {}, None)
+    try:
+        _fetch_body_with_circuit("Business Wire", bw_403, now=circuit_now)
+        assert False, "403은 그대로 올라와야 한다"
+    except urllib.error.HTTPError as e:
+        assert e.code == 403
+    bw_state = _body_state()["Business Wire"]
+    assert _gnw_parse_time(bw_state["cooldown_until"]) == (
+        circuit_now + timedelta(seconds=BODY_COOLDOWN_BASE_SECONDS)), bw_state
+    try:
+        _fetch_body_with_circuit(
+            "Business Wire", lambda: bw_calls.append(2) or "본문",
+            now=circuit_now + timedelta(minutes=5))
+        assert False, "서킷이 열리면 시도 없이 보류해야 한다"
+    except BodyCircuitOpen as e:
+        assert e.cooldown_until == (
+            circuit_now + timedelta(seconds=BODY_COOLDOWN_BASE_SECONDS))
+    assert bw_calls == [1], bw_calls  # 두 번째 항목은 네트워크를 안 쳤다
+    assert _fetch_body_with_circuit(
+        "PR Newswire", lambda: "정상 본문",
+        now=circuit_now + timedelta(minutes=5)) == "정상 본문"
+    # 서킷이 풀린 뒤 성공하면 차단 기록이 지워진다.
+    assert _fetch_body_with_circuit(
+        "Business Wire", lambda: "회복 본문",
+        now=circuit_now + timedelta(
+            seconds=BODY_COOLDOWN_BASE_SECONDS + 60)) == "회복 본문"
+    assert _body_state()["Business Wire"]["consecutive_blocks"] == 0
+    # 429의 Retry-After가 기본 쿨다운보다 길면 존중한다.
+    def bw_429():
+        raise urllib.error.HTTPError(
+            "https://www.businesswire.com/example", 429, "Too Many",
+            {"Retry-After": "3600"}, None)
+    try:
+        _fetch_body_with_circuit("Business Wire", bw_429, now=circuit_now)
+        assert False
+    except urllib.error.HTTPError as e:
+        assert e.code == 429
+    assert _gnw_parse_time(
+        _body_state()["Business Wire"]["cooldown_until"]) == (
+        circuit_now + timedelta(seconds=3600))
+    # enrich 경로: 첫 BW 항목 403, 다음 BW 항목은 서킷 보류 표시,
+    # PR 항목은 정상 본문이 읽힌다.
+    _body_reset_runtime({}, persist=False)
+    saved_fetch_text = globals()["fetch_text"]
+    fetch_calls = []
+    def fake_fetch_text(url, **kwargs):
+        fetch_calls.append(url)
+        if "businesswire" in url:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+        return "<p>정상 원문 본문입니다.</p>"
+    globals()["fetch_text"] = fake_fetch_text
+    try:
+        bw_item1 = {"title": "ABCD Update", "description": "d",
+                    "link": "https://www.businesswire.com/a",
+                    "source": "Business Wire", "cik": "", "body": ""}
+        enrich_item(bw_item1, by_ticker, by_cik)
+        assert bw_item1["_body_fetch_failed"]
+        assert not bw_item1["_body_circuit_open"]
+        bw_item2 = {"title": "EFGH Update", "description": "d",
+                    "link": "https://www.businesswire.com/b",
+                    "source": "Business Wire", "cik": "", "body": ""}
+        enrich_item(bw_item2, by_ticker, by_cik)
+        assert bw_item2["_body_fetch_failed"] and bw_item2["_body_circuit_open"]
+        assert bw_item2["_body_circuit_until"] is not None
+        pr_item = {"title": "IJKL Update", "description": "d",
+                   "link": "https://www.prnewswire.com/c",
+                   "source": "PR Newswire", "cik": "", "body": ""}
+        enrich_item(pr_item, by_ticker, by_cik)
+        assert not pr_item["_body_fetch_failed"]
+        assert "정상 원문 본문" in pr_item["body"]
+        assert fetch_calls == ["https://www.businesswire.com/a",
+                               "https://www.prnewswire.com/c"], fetch_calls
+    finally:
+        globals()["fetch_text"] = saved_fetch_text
+        _body_reset_runtime({}, persist=False)
+    # 서킷 보류는 재시도 횟수를 소비하지 않고 서킷 종료에 다시 본다.
+    held_state, held_ok = _body_retry_schedule(
+        None, circuit_now, count_attempt=False,
+        retry_at=circuit_now + timedelta(minutes=30))
+    assert held_ok and held_state["attempts"] == 0
+    assert _body_retry_next(held_state, circuit_now)[0] == "wait"
+    assert _body_retry_next(
+        held_state, circuit_now + timedelta(minutes=30))[0] == "retry"
+    # 퍼널 로그에 재시도 보류 건수가 찍힌다.
+    held_funnel = _new_funnel()
+    held_funnel.update({"body_retry_scheduled": 4, "body_circuit_held": 3,
+                        "body_retry_waiting": 2, "body_retry_give_up": 1})
+    held_line = _funnel_log_lines(held_funnel)[0]
+    assert "원문 재시도 보류 4건(서킷 보류 3건)" in held_line, held_line
+    assert "재시도 대기 중 2건" in held_line
+    assert "재시도 포기 1건" in held_line
 
     # IEX 조기 신호: 최근 5분 vs 직전 60분 기준선, 강한 경우만 최대 +3점
     iex_now = datetime(2026, 12, 21, 15, 32, 30, tzinfo=timezone.utc)
