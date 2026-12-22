@@ -1,687 +1,687 @@
 {
-  "accumulation_alerts": {
-    "ATER": "2026-12-18"
+ "accumulation_alerts": {
+  "ATER": "2026-12-18"
+ },
+ "accumulation_last_scan": "2026-12-22T10:48:42.344647+00:00",
+ "body_cooldowns": {
+  "Business Wire": {
+   "consecutive_blocks": 4,
+   "cooldown_until": "2026-12-22T11:40:28.864575+00:00",
+   "last_attempt_at": "2026-12-22T09:40:28.864575+00:00",
+   "last_status": "http_403"
+  }
+ },
+ "body_retry": {
+  "20261207414696ja": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.952463+00:00"
   },
-  "accumulation_last_scan": "2026-12-22T10:44:21.030359+00:00",
-  "body_cooldowns": {
-    "Business Wire": {
-      "consecutive_blocks": 4,
-      "cooldown_until": "2026-12-22T11:40:28.864575+00:00",
-      "last_attempt_at": "2026-12-22T09:40:28.864575+00:00",
-      "last_status": "http_403"
-    }
+  "20261209175341zh-HK": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.966676+00:00"
   },
-  "body_retry": {
-    "20261207414696ja": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.952463+00:00"
-    },
-    "20261209175341zh-HK": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.966676+00:00"
-    },
-    "20261209458697ja": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.963995+00:00"
-    },
-    "20261209966105ja": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.950894+00:00"
-    },
-    "20261211029259nl": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T10:35:32.883232+00:00"
-    },
-    "20261211839863it": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T10:31:53.894079+00:00"
-    },
-    "20261214090453ja": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.961257+00:00"
-    },
-    "20261214227324zh-HK": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.968002+00:00"
-    },
-    "20261214924092zh-CN": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.965329+00:00"
-    },
-    "20261217045647cs": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T10:08:48.589782+00:00"
-    },
-    "20261217572698pt": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T10:08:48.591628+00:00"
-    },
-    "20261218258494en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.920905+00:00"
-    },
-    "20261220634921en": {
-      "attempts": 1,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.947983+00:00"
-    },
-    "20261220694870zh-HK": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.949434+00:00"
-    },
-    "20261220856098zh-CN": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.962611+00:00"
-    },
-    "20261221016855zh-HK": {
-      "attempts": 1,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T10:11:03.646667+00:00"
-    },
-    "20261221113037en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T10:00:33.941536+00:00"
-    },
-    "20261221138806en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.958425+00:00"
-    },
-    "20261221155248cs": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T10:00:33.943105+00:00"
-    },
-    "20261221217729en": {
-      "attempts": 1,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.969542+00:00"
-    },
-    "20261221308413en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.955567+00:00"
-    },
-    "20261221374325zh-CN": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.902724+00:00"
-    },
-    "20261221541612en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.959879+00:00"
-    },
-    "20261221595389en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.954055+00:00"
-    },
-    "20261221668629zh-CN": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.911689+00:00"
-    },
-    "20261221726659fr": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.956990+00:00"
-    },
-    "20261221760673en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.904541+00:00"
-    },
-    "20261221888806en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.903583+00:00"
-    },
-    "20261221917906fr": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.971054+00:00"
-    },
-    "20261222058855en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.914251+00:00"
-    },
-    "20261222099509en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.909426+00:00"
-    },
-    "20261222103449en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.943426+00:00"
-    },
-    "20261222112398en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.915100+00:00"
-    },
-    "20261222180702en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.905996+00:00"
-    },
-    "20261222204545en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T10:00:33.940738+00:00"
-    },
-    "20261222239794en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.907701+00:00"
-    },
-    "20261222321707zh-HK": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.944895+00:00"
-    },
-    "20261222435252en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.918542+00:00"
-    },
-    "20261222465989en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.910286+00:00"
-    },
-    "20261222486098en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.915941+00:00"
-    },
-    "20261222495694en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T10:27:15.789820+00:00"
-    },
-    "20261222505153en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.916817+00:00"
-    },
-    "20261222544805en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.912676+00:00"
-    },
-    "20261222637652en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.908595+00:00"
-    },
-    "20261222670413en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.906841+00:00"
-    },
-    "20261222707390en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.919406+00:00"
-    },
-    "20261222713664en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.917695+00:00"
-    },
-    "20261222752196zh-CN": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.946312+00:00"
-    },
-    "20261222806975en": {
-      "attempts": 0,
-      "next_retry": "2026-12-22T11:40:28.864575+00:00",
-      "updated": "2026-12-22T09:40:28.922370+00:00"
-    }
+  "20261209458697ja": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.963995+00:00"
   },
-  "commands_pinned_v1": true,
-  "counter": 180,
-  "globenewswire": {
-    "consecutive_blocks": 4,
-    "cooldown_until": "2026-12-22T16:03:18.497985+00:00",
-    "feeds": {
-      "https://www.globenewswire.com/RssFeed/orgclass/1/feedTitle/GlobeNewswire%20-%20News%20About%20Public%20Companies": {
-        "last_attempt_at": "2026-12-22T10:03:18.497985+00:00"
-      },
-      "https://www.globenewswire.com/RssFeed/subjectcode/13/feedTitle/GlobeNewswire%20-%20Earnings": {
-        "last_attempt_at": "2026-12-22T02:54:19.010806+00:00"
-      },
-      "https://www.globenewswire.com/RssFeed/subjectcode/27/feedTitle/GlobeNewswire%20-%20Mergers%20and%20Acquisitions": {
-        "last_attempt_at": "2026-12-22T02:54:19.367778+00:00"
-      }
-    },
-    "last_attempt_at": "2026-12-22T10:03:18.497985+00:00",
-    "last_status": "http_403",
-    "last_success_at": "2026-12-22T02:54:19.367778+00:00"
+  "20261209966105ja": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.950894+00:00"
   },
-  "halts": {
-    "ARAY|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "AZI|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:25.929557+00:00",
-      "resume_sent": "2026-12-18T22:40:27.000140+00:00"
-    },
-    "BDRX|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:28.906790+00:00",
-      "resume_sent": "2026-12-18T22:40:30.015663+00:00"
-    },
-    "BGLC|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:35.146028+00:00",
-      "resume_sent": "2026-12-18T22:40:36.236310+00:00"
-    },
-    "CNEY|T12|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter"
-    },
-    "CRIS|T1|2026-12-21T05:00:00+00:00": {
-      "halt_sent": "2026-12-21T13:55:09.484303+00:00"
-    },
-    "CRIS|T2|2026-12-21T05:00:00+00:00": {
-      "halt_sent": "2026-12-21T14:06:39.017123+00:00"
-    },
-    "DPU|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:31.744396+00:00",
-      "resume_sent": "2026-12-18T22:40:32.788122+00:00"
-    },
-    "EFTY|T12|2025-10-03T19:50:00-04:00": {
-      "halt_sent": "skipped-old"
-    },
-    "EJH|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:44.470545+00:00",
-      "resume_sent": "2026-12-18T22:40:45.533785+00:00"
-    },
-    "FFTT|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:23.094171+00:00",
-      "resume_sent": "2026-12-18T22:40:24.175969+00:00"
-    },
-    "FMND|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "FVN|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "FXHO|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "GDEV|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "GMHS|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "GSHR|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "HCAI|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:17.423394+00:00",
-      "resume_sent": "2026-12-18T22:40:18.508712+00:00"
-    },
-    "HCHL|T12|2026-06-11T04:00:00+00:00": {
-      "halt_sent": "skipped-old"
-    },
-    "ILAG|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:38.017734+00:00",
-      "resume_sent": "2026-12-18T22:40:39.093003+00:00"
-    },
-    "LAWR|T12|2025-10-22T19:50:00-04:00": {
-      "halt_sent": "skipped-old"
-    },
-    "LBTYB|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "MAGH|T12|2025-12-04T19:50:00-05:00": {
-      "halt_sent": "skipped-old"
-    },
-    "MGNX|T1|2026-12-21T05:00:00+00:00": {
-      "halt_sent": "2026-12-21T21:11:37.325353+00:00"
-    },
-    "MGNX|T2|2026-12-21T05:00:00+00:00": {
-      "halt_sent": "2026-12-21T21:16:59.051257+00:00"
-    },
-    "MGN|H10|2026-12-14T05:00:00+00:00": {
-      "halt_sent": "skipped-old"
-    },
-    "MKTX|T12|2026-12-17T05:00:00+00:00": {
-      "halt_sent": "skipped-old"
-    },
-    "NCTY|T12|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:40.749800+00:00"
-    },
-    "NCT|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "OMSW|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:47.300265+00:00",
-      "resume_sent": "2026-12-18T22:40:48.407339+00:00"
-    },
-    "OST|T12|2025-09-12T12:24:23-04:00": {
-      "halt_sent": "skipped-old"
-    },
-    "PC|T12|2025-10-16T19:50:00-04:00": {
-      "halt_sent": "skipped-old"
-    },
-    "PMAX|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:20.259624+00:00",
-      "resume_sent": "2026-12-18T22:40:21.417918+00:00"
-    },
-    "PRLD|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:51.363368+00:00",
-      "resume_sent": "2026-12-18T22:40:52.465838+00:00"
-    },
-    "SVA|T12|2019-02-22T16:02:01-05:00": {
-      "halt_sent": "skipped-old"
-    },
-    "TANH|T12|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter"
-    },
-    "TJGC|T12|2026-10-14T04:00:00+00:00": {
-      "halt_sent": "skipped-old"
-    },
-    "TROO|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:11.282128+00:00",
-      "resume_sent": "2026-12-18T22:40:12.370972+00:00"
-    },
-    "TWLV|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "UCFIW|T12|2025-10-01T04:00:00+00:00": {
-      "halt_sent": "skipped-old"
-    },
-    "UCFI|T12|2025-10-01T04:00:00+00:00": {
-      "halt_sent": "skipped-old"
-    },
-    "VEEE|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "skipped-filter",
-      "resume_sent": "skipped-filter"
-    },
-    "WFF|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:14.663890+00:00",
-      "resume_sent": "2026-12-18T22:40:15.765247+00:00"
-    },
-    "ZDGE|M|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:08.517977+00:00",
-      "resume_sent": "2026-12-18T22:40:09.561088+00:00"
-    },
-    "ZJYL|LUDP|2026-12-18T05:00:00+00:00": {
-      "halt_sent": "2026-12-18T22:40:05.728074+00:00",
-      "resume_sent": "2026-12-18T22:40:06.803935+00:00"
-    }
+  "20261211029259nl": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T10:35:32.883232+00:00"
   },
-  "imminent_alerts": {},
-  "scheduled_summary_date": "2026-12-22",
-  "sent": {
-    "form4|urn:tag:sec.gov,2008:accession-number=0000902664-26-004924|XBP": "2026-12-22T00:06:39.292557+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0000912282-26-001711|BGDE": "2026-12-21T23:18:13.228883+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0001104659-26-139213|FSCO": "2026-12-18T22:39:54.777785+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0001104659-26-139612|DLHC": "2026-12-21T21:16:52.822337+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0001140361-26-048942|TROX": "2026-12-21T13:46:58.980601+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0001193125-26-503587|API": "2026-12-19T02:06:07.009435+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0001193125-26-503770|YSG": "2026-12-21T11:15:51.565399+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0001213900-26-131091|XTIA": "2026-12-21T11:05:32.777182+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0001213900-26-131509|OPTU": "2026-12-21T23:58:16.079586+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0001510281-26-000558|TCPC": "2026-12-19T00:58:08.062699+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0001753926-26-002460|VANI": "2026-12-21T13:01:31.179604+00:00",
-    "form4|urn:tag:sec.gov,2008:accession-number=0001865200-26-000116|ANGX": "2026-12-18T23:12:24.601997+00:00",
-    "halt|AZI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:25.527421+00:00",
-    "halt|BDRX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:28.504703+00:00",
-    "halt|BGLC|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:34.743817+00:00",
-    "halt|CRIS|T1|2026-12-21T05:00:00+00:00": "2026-12-21T13:55:09.078700+00:00",
-    "halt|CRIS|T2|2026-12-21T05:00:00+00:00": "2026-12-21T14:06:38.611814+00:00",
-    "halt|DPU|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:31.342330+00:00",
-    "halt|EJH|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:44.068355+00:00",
-    "halt|FFTT|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:22.692045+00:00",
-    "halt|HCAI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:17.021216+00:00",
-    "halt|ILAG|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:37.615600+00:00",
-    "halt|MGNX|T1|2026-12-21T05:00:00+00:00": "2026-12-21T21:11:36.919342+00:00",
-    "halt|MGNX|T2|2026-12-21T05:00:00+00:00": "2026-12-21T21:16:58.646545+00:00",
-    "halt|NCTY|T12|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:40.347625+00:00",
-    "halt|OMSW|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:46.898053+00:00",
-    "halt|PMAX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:19.857460+00:00",
-    "halt|PRLD|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:50.961174+00:00",
-    "halt|TROO|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:10.879783+00:00",
-    "halt|WFF|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:14.261753+00:00",
-    "halt|ZDGE|M|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:08.115497+00:00",
-    "halt|ZJYL|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:05.325857+00:00",
-    "headline|6 k ac immune sa 0001651625 filer|ACIU": "2026-12-21T12:06:19.827240+00:00",
-    "headline|6 k can fite biopharma ltd 0001536196 filer|CANF": "2026-12-21T12:05:39.725942+00:00",
-    "headline|6 k critical metals corp 0001951089 filer|CRML": "2026-12-21T14:02:14.377066+00:00",
-    "headline|6 k evaxion a s 0001828253 filer|EVAX": "2026-12-21T12:05:57.319170+00:00",
-    "headline|6 k genenta science s p a 0001838716 filer|SAEN": "2026-12-21T22:09:07.586217+00:00",
-    "headline|6 k lion group holding ltd 0001806524 filer|LGHL": "2026-12-21T13:02:34.428767+00:00",
-    "headline|6 k new found gold corp 0001840616 filer|NFGC": "2026-12-21T12:00:16.992695+00:00",
-    "headline|6 k obook holdings inc 0002025416 filer|OWLS": "2026-12-21T13:30:14.808591+00:00",
-    "headline|8 k aleanna inc 0001845123 filer|ANNA": "2026-12-21T11:24:40.805647+00:00",
-    "headline|8 k alzamend neuro inc 0001677077 filer|ALZN": "2026-12-21T22:07:41.629560+00:00",
-    "headline|8 k asp isotopes inc 0001921865 filer|ASPI": "2026-12-21T13:08:01.982415+00:00",
-    "headline|8 k autolus therapeutics plc 0001730463 filer|AUTL": "2026-12-21T21:11:08.853639+00:00",
-    "headline|8 k definitive healthcare corp 0001861795 filer|DH": "2026-12-21T12:02:48.254694+00:00",
-    "headline|8 k eledon pharmaceuticals inc 0001404281 filer|ELDN": "2026-12-21T11:19:50.386098+00:00",
-    "headline|8 k kartoon studios acquisition corp 0002160422 filer|KACQ-UN": "2026-12-21T22:26:17.082236+00:00",
-    "headline|alzamend neuro announces full data from massachusetts general hospital brain imaging study al001 bioequivalent to lithium carbonate in the blood with favorable trends in brain lithium delivery|ALZN": "2026-12-21T13:28:58.998515+00:00",
-    "headline|curis announces review of strategic alternatives to maximize stockholder value and receipt of nasdaq delisting determination|CRIS": "2026-12-21T14:02:32.300406+00:00",
-    "headline|hepsiburada announces intent to delist american depositary shares from nasdaq and deregister with the sec|HEPS": "2026-12-19T00:47:44.104927+00:00",
-    "headline|iht fiscal first three quarter revenues and pre depreciation income jump|IHT": "2026-12-19T00:47:36.501059+00:00",
-    "headline|loop industries welcomes canada india trade milestone highlights us 146 million investment in gujarat|LOOP": "2026-12-21T10:04:07.140523+00:00",
-    "headline|neurosense reports 35 lower nerve damage biomarker nfl p 0 001 with earlier primec treatment in exploratory phase 2b als analysis|NRSN": "2026-12-21T13:01:11.865765+00:00",
-    "headline|pharmala announces termination of license agreement with jupiter neurosciences and return of u s rights to ala 002|JUNS": "2026-12-19T00:47:39.053347+00:00",
-    "headline|pharmala reports first profitable fiscal year return of u s rights to ala 002 and japanese patent grant|JUNS": "2026-12-22T02:54:22.514945+00:00",
-    "headline|rezolve ai sets out five point plan for profitable growth in 2027|RZLV": "2026-12-19T18:03:54.407985+00:00",
-    "headline|ro launches novo s glemway nationwide on day one at the best available cash price|FGL": "2026-12-21T16:49:41.233045+00:00",
-    "headline|token cat limited announces receipt of nasdaq minimum bid price deficiency notice|TC": "2026-12-19T00:47:54.582343+00:00",
-    "headline|valion bio advances divestiture of velocity bioworks cdmo unit schedules january 2027 on site due diligence with strategic acquirer|VBIO": "2026-12-21T12:47:13.949022+00:00",
-    "https://www.globenewswire.com/news-release/2026/12/18/3424697/0/en/token-cat-limited-announces-receipt-of-nasdaq-minimum-bid-price-deficiency-notice.html|TC": "2026-12-19T00:47:54.582343+00:00",
-    "https://www.globenewswire.com/news-release/2026/12/18/3424738/0/en/hepsiburada-announces-intent-to-delist-american-depositary-shares-from-nasdaq-and-deregister-with-the-sec.html|HEPS": "2026-12-19T00:47:44.104927+00:00",
-    "https://www.globenewswire.com/news-release/2026/12/18/3424748/0/en/pharmala-announces-termination-of-license-agreement-with-jupiter-neurosciences-and-return-of-u-s-rights-to-ala-002.html|JUNS": "2026-12-19T00:47:39.053347+00:00",
-    "https://www.globenewswire.com/news-release/2026/12/18/3424752/36211/en/iht-fiscal-first-three-quarter-revenues-and-pre-depreciation-income-jump.html|IHT": "2026-12-19T00:47:36.501059+00:00",
-    "https://www.globenewswire.com/news-release/2026/12/19/3424783/0/en/rezolve-ai-sets-out-five-point-plan-for-profitable-growth-in-2027.html|RZLV": "2026-12-19T18:03:54.407985+00:00",
-    "https://www.globenewswire.com/news-release/2026/12/21/3425102/0/en/pharmala-reports-first-profitable-fiscal-year-return-of-u-s-rights-to-ala-002-and-japanese-patent-grant.html|JUNS": "2026-12-22T02:54:22.514945+00:00",
-    "https://www.globenewswire.com/news-release/2026/12/21/3425102/0/en/pharmala-reports-first-profitable-fiscal-year-return-of-u-s-rights-to-ala-002-and-japanese-patent-grant.html|JUNS|detail": "2026-12-22T02:54:35.055585+00:00",
-    "https://www.newswire.com/newsroom/en/clean-technology/loop-industries-welcomes-canada-india-trade-milestone-highlights-us146-million-investmen-1555097|LOOP": "2026-12-21T10:04:07.140523+00:00",
-    "https://www.newswire.com/newsroom/en/clean-technology/loop-industries-welcomes-canada-india-trade-milestone-highlights-us146-million-investmen-1555097|LOOP|detail": "2026-12-21T10:04:20.959066+00:00",
-    "https://www.newswire.com/newsroom/en/healthcare-and-pharmaceutical/valion-bio-advances-divestiture-of-velocity-bioworks-cdmo-unit-schedules-ja-1559981|VBIO": "2026-12-21T12:47:13.949022+00:00",
-    "https://www.newswire.com/newsroom/en/healthcare-and-pharmaceutical/valion-bio-advances-divestiture-of-velocity-bioworks-cdmo-unit-schedules-ja-1559981|VBIO|detail": "2026-12-21T12:47:22.156686+00:00",
-    "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|PPHC": "2026-12-18T22:15:56.800794+00:00",
-    "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRD": "2026-12-18T22:16:01.019722+00:00",
-    "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRF": "2026-12-18T22:16:00.073975+00:00",
-    "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRK": "2026-12-18T22:15:59.021327+00:00",
-    "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|ULCC": "2026-12-18T22:15:58.038502+00:00",
-    "https://www.prnewswire.com/news-releases/alzamend-neuro-announces-full-data-from-massachusetts-general-hospital-brain-imaging-study-al001-bioequivalent-to-lithium-carbonate-in-the-blood-with-favorable-trends-in-brain-lithium-delivery-302972775.html|ALZN": "2026-12-21T13:28:58.998515+00:00",
-    "https://www.prnewswire.com/news-releases/alzamend-neuro-announces-full-data-from-massachusetts-general-hospital-brain-imaging-study-al001-bioequivalent-to-lithium-carbonate-in-the-blood-with-favorable-trends-in-brain-lithium-delivery-302972775.html|ALZN|detail": "2026-12-21T13:29:09.002979+00:00",
-    "https://www.prnewswire.com/news-releases/curis-announces-review-of-strategic-alternatives-to-maximize-stockholder-value-and-receipt-of-nasdaq-delisting-determination-302972553.html|CRIS": "2026-12-21T14:02:32.300406+00:00",
-    "https://www.prnewswire.com/news-releases/curis-announces-review-of-strategic-alternatives-to-maximize-stockholder-value-and-receipt-of-nasdaq-delisting-determination-302972553.html|CRIS|detail": "2026-12-21T14:02:44.272240+00:00",
-    "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|NBHC": "2026-12-18T22:16:04.314286+00:00",
-    "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|STRD": "2026-12-18T22:16:08.338963+00:00",
-    "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|STRF": "2026-12-18T22:16:07.389960+00:00",
-    "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|STRK": "2026-12-18T22:16:06.428790+00:00",
-    "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|VALU": "2026-12-18T22:16:05.477248+00:00",
-    "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html|CAPS": "2026-12-18T22:16:03.260909+00:00",
-    "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html|RS": "2026-12-18T22:16:02.307762+00:00",
-    "https://www.prnewswire.com/news-releases/mosaic-announces-quarterly-dividend-of-0-22-per-share-302971867.html|MOS": "2026-12-18T22:16:09.628935+00:00",
-    "https://www.prnewswire.com/news-releases/neurosense-reports-35-lower-nerve-damage-biomarker-nfl-p0-001-with-earlier-primec-treatment-in-exploratory-phase-2b-als-analysis-302972731.html|NRSN": "2026-12-21T13:01:11.865765+00:00",
-    "https://www.prnewswire.com/news-releases/neurosense-reports-35-lower-nerve-damage-biomarker-nfl-p0-001-with-earlier-primec-treatment-in-exploratory-phase-2b-als-analysis-302972731.html|NRSN|detail": "2026-12-21T13:01:24.754199+00:00",
-    "https://www.prnewswire.com/news-releases/ro-launches-novos-glemway-nationwide-on-day-one-at-the-best-available-cash-price-302972958.html|FGL": "2026-12-21T16:49:41.233045+00:00",
-    "https://www.prnewswire.com/news-releases/ro-launches-novos-glemway-nationwide-on-day-one-at-the-best-available-cash-price-302972958.html|FGL|detail": "2026-12-21T16:49:58.525017+00:00",
-    "resume|AZI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:26.597980+00:00",
-    "resume|BDRX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:29.613509+00:00",
-    "resume|BGLC|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:35.834179+00:00",
-    "resume|DPU|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:32.385729+00:00",
-    "resume|EJH|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:45.131613+00:00",
-    "resume|FFTT|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:23.773736+00:00",
-    "resume|HCAI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:18.106598+00:00",
-    "resume|ILAG|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:38.690807+00:00",
-    "resume|OMSW|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:48.005299+00:00",
-    "resume|PMAX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:20.991118+00:00",
-    "resume|PRLD|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:52.063594+00:00",
-    "resume|TROO|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:11.968846+00:00",
-    "resume|WFF|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:15.363076+00:00",
-    "resume|ZDGE|M|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:09.158982+00:00",
-    "resume|ZJYL|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:06.401949+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0000764065-26-000129|CLF": "2026-12-18T22:18:08.440343+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0000950103-26-019485|NWCL": "2026-12-18T22:29:52.669131+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001006837-26-000147|VATE": "2026-12-18T22:17:52.036600+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001031203-26-000160|GPI": "2026-12-18T22:16:23.273385+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001062993-26-006622|NFGC": "2026-12-21T12:00:16.992695+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001062993-26-006622|NFGC|detail": "2026-12-21T12:00:28.438192+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001079973-26-001639|ASTI": "2026-12-18T22:18:18.762638+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-138792|AMBR": "2026-12-18T22:30:04.621665+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139151|D": "2026-12-18T22:18:37.117036+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139151|H": "2026-12-18T22:18:36.166593+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139151|J": "2026-12-18T22:18:38.042210+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139151|L": "2026-12-18T22:18:34.260397+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139151|R": "2026-12-18T22:18:35.197276+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139152|STC": "2026-12-18T22:18:31.558991+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139189|UAMY": "2026-12-18T22:17:13.442322+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139197|CSPI": "2026-12-18T22:16:49.203707+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139729|KACQ-UN": "2026-12-21T22:26:17.082236+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001104659-26-139729|KACQ-UN|detail": "2026-12-21T22:26:29.500980+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001140361-26-048855|TLRY": "2026-12-18T22:28:20.480125+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001171843-26-008174|OBMT": "2026-12-18T22:17:15.267097+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001171843-26-008189|EVAX": "2026-12-21T12:05:57.319170+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001171843-26-008189|EVAX|detail": "2026-12-21T12:06:16.866585+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001185185-26-006142|RTB": "2026-12-18T22:16:51.270278+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503284|AHR": "2026-12-18T22:18:50.804777+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503296|D": "2026-12-18T22:18:40.838466+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503296|H": "2026-12-18T22:18:43.676360+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503296|L": "2026-12-18T22:18:39.880990+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503296|T": "2026-12-18T22:18:42.745709+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503296|W": "2026-12-18T22:18:41.794274+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503326|SPRO": "2026-12-18T22:18:09.973300+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503338|KOD": "2026-12-18T22:18:01.581462+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503355|DXLG": "2026-12-18T22:17:54.259793+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503386|CFTR-PA": "2026-12-18T22:17:16.899529+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503402|APVO": "2026-12-18T22:16:53.261548+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503413|FULC": "2026-12-18T22:16:42.261773+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503413|SLTE": "2026-12-18T22:16:41.225422+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503428|DRTTF": "2026-12-18T22:16:15.115879+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503799|ELDN": "2026-12-21T11:19:50.386098+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503799|ELDN|detail": "2026-12-21T11:20:04.712290+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503982|DH": "2026-12-21T12:02:48.254694+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-503982|DH|detail": "2026-12-21T12:03:05.397551+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-504395|ASPI": "2026-12-21T13:08:01.982415+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-504395|ASPI|detail": "2026-12-21T13:08:19.820776+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-504412|OWLS": "2026-12-21T13:30:14.808591+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001193125-26-504412|OWLS|detail": "2026-12-21T13:30:26.051650+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001206774-26-000645|TRNS": "2026-12-18T22:18:11.514123+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130668|MNY": "2026-12-18T22:29:57.259231+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130690|TKLF": "2026-12-18T22:29:39.836751+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130937|BYNO": "2026-12-18T22:18:26.573626+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130937|BYNOU": "2026-12-18T22:18:27.538779+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130937|BYNOW": "2026-12-18T22:18:28.482750+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130940|VAI": "2026-12-18T22:18:13.739829+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAJ": "2026-12-18T22:17:35.498923+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAR": "2026-12-18T22:17:30.606871+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAV": "2026-12-18T22:17:32.626990+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAX": "2026-12-18T22:17:33.560004+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAY": "2026-12-18T22:17:31.646451+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAZ": "2026-12-18T22:17:34.541028+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130970|HSCS": "2026-12-18T22:17:18.442861+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130970|HSCSW": "2026-12-18T22:17:19.386597+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130985|OLOX": "2026-12-18T22:16:19.896752+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130989|TE": "2026-12-18T22:16:18.339410+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-130992|HCTI": "2026-12-18T22:16:11.484306+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-131116|CANF": "2026-12-21T12:05:39.725942+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-131116|CANF|detail": "2026-12-21T12:05:55.321093+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-131130|LGHL": "2026-12-21T13:02:34.428767+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-131130|LGHL|detail": "2026-12-21T13:02:51.671862+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-131140|CRML": "2026-12-21T14:02:14.377066+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001213900-26-131140|CRML|detail": "2026-12-21T14:02:28.259356+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001214659-26-015641|GPUS": "2026-12-18T22:18:22.997378+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001214659-26-015641|GPUS-PD": "2026-12-18T22:18:23.947545+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001214659-26-015680|ALZN": "2026-12-21T22:07:41.629560+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001214659-26-015680|ALZN|detail": "2026-12-21T22:07:59.587444+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001398344-26-022016|SRV": "2026-12-18T22:17:58.745357+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001401914-26-000062|DARE": "2026-12-18T22:16:55.048880+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001437749-26-040307|GNPX": "2026-12-18T22:17:43.749203+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001437749-26-040313|ATER": "2026-12-18T22:17:27.136367+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001477932-26-007634|CTTH": "2026-12-18T22:16:37.857383+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057430|MBOT": "2026-12-18T22:18:20.308961+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057431|GLSI": "2026-12-18T22:18:16.796357+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057437|TELO": "2026-12-18T22:17:45.303304+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057453|VIPZ": "2026-12-18T22:17:25.188183+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057454|JUNS": "2026-12-18T22:17:21.962899+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057455|LGCY": "2026-12-18T22:17:23.688467+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057456|SOUL": "2026-12-18T22:17:06.450417+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057456|SOUL-RI": "2026-12-18T22:17:08.336303+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057456|SOUL-UN": "2026-12-18T22:17:07.388151+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057458|YYAI": "2026-12-18T22:17:10.069982+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057459|KUST": "2026-12-18T22:17:11.941165+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057474|WINV": "2026-12-18T22:16:43.923956+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057474|WINVR": "2026-12-18T22:16:44.943141+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057489|FGC": "2026-12-18T22:16:25.092684+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057489|FGCPP": "2026-12-18T22:16:26.046346+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057490|TNXP": "2026-12-18T22:16:13.221217+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057695|SAEN": "2026-12-21T22:09:07.586217+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001493152-26-057695|SAEN|detail": "2026-12-21T22:09:27.886641+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001628280-26-080412|ABOS": "2026-12-18T22:18:48.825004+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001628280-26-080453|PZZA": "2026-12-18T22:17:56.471145+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001628280-26-080461|BETR": "2026-12-18T22:17:41.307764+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001628280-26-080461|BETRW": "2026-12-18T22:17:42.253992+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001628280-26-080488|PLBY": "2026-12-18T22:27:53.772954+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001651625-26-000029|ACIU": "2026-12-21T12:06:19.827240+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001651625-26-000029|ACIU|detail": "2026-12-21T12:06:36.768537+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001683168-26-009672|YHNAF": "2026-12-18T22:16:57.950407+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001683168-26-009672|YHNUF": "2026-12-18T22:16:58.937968+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001683168-26-009673|APCX": "2026-12-18T22:17:01.644649+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001683168-26-009673|APCXW": "2026-12-18T22:17:02.593189+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001692951-26-000246|E": "2026-12-18T22:17:50.537635+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001692951-26-000246|J": "2026-12-18T22:17:49.588638+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001692951-26-000246|L": "2026-12-18T22:17:46.757677+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001692951-26-000246|T": "2026-12-18T22:17:47.685009+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001692951-26-000246|W": "2026-12-18T22:17:48.635559+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001730463-26-000156|AUTL": "2026-12-21T21:11:08.853639+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001730463-26-000156|AUTL|detail": "2026-12-21T21:11:22.871941+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001731122-26-001536|DTST": "2026-12-18T22:16:47.363319+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001829126-26-013618|NTHI": "2026-12-18T22:17:04.507811+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001845123-26-000009|ANNA": "2026-12-21T11:24:40.805647+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0001845123-26-000009|ANNA|detail": "2026-12-21T11:24:53.950497+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|E": "2026-12-18T22:18:05.038795+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|L": "2026-12-18T22:18:03.139301+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|R": "2026-12-18T22:18:04.097266+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|S": "2026-12-18T22:18:06.007519+00:00",
-    "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|U": "2026-12-18T22:18:06.943799+00:00"
+  "20261211839863it": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T10:31:53.894079+00:00"
   },
-  "source_cooldowns": {},
-  "surge_alerts": {
-    "BGLC": {
-      "at": "2026-12-21T01:56:27.766346+00:00",
-      "date": "2026-12-21",
-      "score": 63.3
-    }
+  "20261214090453ja": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.961257+00:00"
   },
-  "surge_last_scan": "2026-12-21T01:58:53.615794+00:00",
-  "telegram_offset": 431057604
+  "20261214227324zh-HK": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.968002+00:00"
+  },
+  "20261214924092zh-CN": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.965329+00:00"
+  },
+  "20261217045647cs": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T10:08:48.589782+00:00"
+  },
+  "20261217572698pt": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T10:08:48.591628+00:00"
+  },
+  "20261218258494en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.920905+00:00"
+  },
+  "20261220634921en": {
+   "attempts": 1,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.947983+00:00"
+  },
+  "20261220694870zh-HK": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.949434+00:00"
+  },
+  "20261220856098zh-CN": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.962611+00:00"
+  },
+  "20261221016855zh-HK": {
+   "attempts": 1,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T10:11:03.646667+00:00"
+  },
+  "20261221113037en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T10:00:33.941536+00:00"
+  },
+  "20261221138806en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.958425+00:00"
+  },
+  "20261221155248cs": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T10:00:33.943105+00:00"
+  },
+  "20261221217729en": {
+   "attempts": 1,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.969542+00:00"
+  },
+  "20261221308413en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.955567+00:00"
+  },
+  "20261221374325zh-CN": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.902724+00:00"
+  },
+  "20261221541612en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.959879+00:00"
+  },
+  "20261221595389en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.954055+00:00"
+  },
+  "20261221668629zh-CN": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.911689+00:00"
+  },
+  "20261221726659fr": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.956990+00:00"
+  },
+  "20261221760673en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.904541+00:00"
+  },
+  "20261221888806en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.903583+00:00"
+  },
+  "20261221917906fr": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.971054+00:00"
+  },
+  "20261222058855en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.914251+00:00"
+  },
+  "20261222099509en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.909426+00:00"
+  },
+  "20261222103449en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.943426+00:00"
+  },
+  "20261222112398en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.915100+00:00"
+  },
+  "20261222180702en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.905996+00:00"
+  },
+  "20261222204545en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T10:00:33.940738+00:00"
+  },
+  "20261222239794en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.907701+00:00"
+  },
+  "20261222321707zh-HK": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.944895+00:00"
+  },
+  "20261222435252en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.918542+00:00"
+  },
+  "20261222465989en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.910286+00:00"
+  },
+  "20261222486098en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.915941+00:00"
+  },
+  "20261222495694en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T10:27:15.789820+00:00"
+  },
+  "20261222505153en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.916817+00:00"
+  },
+  "20261222544805en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.912676+00:00"
+  },
+  "20261222637652en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.908595+00:00"
+  },
+  "20261222670413en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.906841+00:00"
+  },
+  "20261222707390en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.919406+00:00"
+  },
+  "20261222713664en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.917695+00:00"
+  },
+  "20261222752196zh-CN": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.946312+00:00"
+  },
+  "20261222806975en": {
+   "attempts": 0,
+   "next_retry": "2026-12-22T11:40:28.864575+00:00",
+   "updated": "2026-12-22T09:40:28.922370+00:00"
+  }
+ },
+ "commands_pinned_v1": true,
+ "counter": 180,
+ "globenewswire": {
+  "consecutive_blocks": 4,
+  "cooldown_until": "2026-12-22T16:03:18.497985+00:00",
+  "feeds": {
+   "https://www.globenewswire.com/RssFeed/orgclass/1/feedTitle/GlobeNewswire%20-%20News%20About%20Public%20Companies": {
+    "last_attempt_at": "2026-12-22T10:03:18.497985+00:00"
+   },
+   "https://www.globenewswire.com/RssFeed/subjectcode/13/feedTitle/GlobeNewswire%20-%20Earnings": {
+    "last_attempt_at": "2026-12-22T02:54:19.010806+00:00"
+   },
+   "https://www.globenewswire.com/RssFeed/subjectcode/27/feedTitle/GlobeNewswire%20-%20Mergers%20and%20Acquisitions": {
+    "last_attempt_at": "2026-12-22T02:54:19.367778+00:00"
+   }
+  },
+  "last_attempt_at": "2026-12-22T10:03:18.497985+00:00",
+  "last_status": "http_403",
+  "last_success_at": "2026-12-22T02:54:19.367778+00:00"
+ },
+ "halts": {
+  "ARAY|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "AZI|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:25.929557+00:00",
+   "resume_sent": "2026-12-18T22:40:27.000140+00:00"
+  },
+  "BDRX|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:28.906790+00:00",
+   "resume_sent": "2026-12-18T22:40:30.015663+00:00"
+  },
+  "BGLC|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:35.146028+00:00",
+   "resume_sent": "2026-12-18T22:40:36.236310+00:00"
+  },
+  "CNEY|T12|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter"
+  },
+  "CRIS|T1|2026-12-21T05:00:00+00:00": {
+   "halt_sent": "2026-12-21T13:55:09.484303+00:00"
+  },
+  "CRIS|T2|2026-12-21T05:00:00+00:00": {
+   "halt_sent": "2026-12-21T14:06:39.017123+00:00"
+  },
+  "DPU|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:31.744396+00:00",
+   "resume_sent": "2026-12-18T22:40:32.788122+00:00"
+  },
+  "EFTY|T12|2025-10-03T19:50:00-04:00": {
+   "halt_sent": "skipped-old"
+  },
+  "EJH|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:44.470545+00:00",
+   "resume_sent": "2026-12-18T22:40:45.533785+00:00"
+  },
+  "FFTT|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:23.094171+00:00",
+   "resume_sent": "2026-12-18T22:40:24.175969+00:00"
+  },
+  "FMND|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "FVN|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "FXHO|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "GDEV|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "GMHS|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "GSHR|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "HCAI|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:17.423394+00:00",
+   "resume_sent": "2026-12-18T22:40:18.508712+00:00"
+  },
+  "HCHL|T12|2026-06-11T04:00:00+00:00": {
+   "halt_sent": "skipped-old"
+  },
+  "ILAG|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:38.017734+00:00",
+   "resume_sent": "2026-12-18T22:40:39.093003+00:00"
+  },
+  "LAWR|T12|2025-10-22T19:50:00-04:00": {
+   "halt_sent": "skipped-old"
+  },
+  "LBTYB|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "MAGH|T12|2025-12-04T19:50:00-05:00": {
+   "halt_sent": "skipped-old"
+  },
+  "MGNX|T1|2026-12-21T05:00:00+00:00": {
+   "halt_sent": "2026-12-21T21:11:37.325353+00:00"
+  },
+  "MGNX|T2|2026-12-21T05:00:00+00:00": {
+   "halt_sent": "2026-12-21T21:16:59.051257+00:00"
+  },
+  "MGN|H10|2026-12-14T05:00:00+00:00": {
+   "halt_sent": "skipped-old"
+  },
+  "MKTX|T12|2026-12-17T05:00:00+00:00": {
+   "halt_sent": "skipped-old"
+  },
+  "NCTY|T12|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:40.749800+00:00"
+  },
+  "NCT|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "OMSW|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:47.300265+00:00",
+   "resume_sent": "2026-12-18T22:40:48.407339+00:00"
+  },
+  "OST|T12|2025-09-12T12:24:23-04:00": {
+   "halt_sent": "skipped-old"
+  },
+  "PC|T12|2025-10-16T19:50:00-04:00": {
+   "halt_sent": "skipped-old"
+  },
+  "PMAX|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:20.259624+00:00",
+   "resume_sent": "2026-12-18T22:40:21.417918+00:00"
+  },
+  "PRLD|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:51.363368+00:00",
+   "resume_sent": "2026-12-18T22:40:52.465838+00:00"
+  },
+  "SVA|T12|2019-02-22T16:02:01-05:00": {
+   "halt_sent": "skipped-old"
+  },
+  "TANH|T12|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter"
+  },
+  "TJGC|T12|2026-10-14T04:00:00+00:00": {
+   "halt_sent": "skipped-old"
+  },
+  "TROO|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:11.282128+00:00",
+   "resume_sent": "2026-12-18T22:40:12.370972+00:00"
+  },
+  "TWLV|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "UCFIW|T12|2025-10-01T04:00:00+00:00": {
+   "halt_sent": "skipped-old"
+  },
+  "UCFI|T12|2025-10-01T04:00:00+00:00": {
+   "halt_sent": "skipped-old"
+  },
+  "VEEE|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "skipped-filter",
+   "resume_sent": "skipped-filter"
+  },
+  "WFF|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:14.663890+00:00",
+   "resume_sent": "2026-12-18T22:40:15.765247+00:00"
+  },
+  "ZDGE|M|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:08.517977+00:00",
+   "resume_sent": "2026-12-18T22:40:09.561088+00:00"
+  },
+  "ZJYL|LUDP|2026-12-18T05:00:00+00:00": {
+   "halt_sent": "2026-12-18T22:40:05.728074+00:00",
+   "resume_sent": "2026-12-18T22:40:06.803935+00:00"
+  }
+ },
+ "imminent_alerts": {},
+ "scheduled_summary_date": "2026-12-22",
+ "sent": {
+  "form4|urn:tag:sec.gov,2008:accession-number=0000902664-26-004924|XBP": "2026-12-22T00:06:39.292557+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0000912282-26-001711|BGDE": "2026-12-21T23:18:13.228883+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0001104659-26-139213|FSCO": "2026-12-18T22:39:54.777785+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0001104659-26-139612|DLHC": "2026-12-21T21:16:52.822337+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0001140361-26-048942|TROX": "2026-12-21T13:46:58.980601+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0001193125-26-503587|API": "2026-12-19T02:06:07.009435+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0001193125-26-503770|YSG": "2026-12-21T11:15:51.565399+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0001213900-26-131091|XTIA": "2026-12-21T11:05:32.777182+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0001213900-26-131509|OPTU": "2026-12-21T23:58:16.079586+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0001510281-26-000558|TCPC": "2026-12-19T00:58:08.062699+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0001753926-26-002460|VANI": "2026-12-21T13:01:31.179604+00:00",
+  "form4|urn:tag:sec.gov,2008:accession-number=0001865200-26-000116|ANGX": "2026-12-18T23:12:24.601997+00:00",
+  "halt|AZI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:25.527421+00:00",
+  "halt|BDRX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:28.504703+00:00",
+  "halt|BGLC|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:34.743817+00:00",
+  "halt|CRIS|T1|2026-12-21T05:00:00+00:00": "2026-12-21T13:55:09.078700+00:00",
+  "halt|CRIS|T2|2026-12-21T05:00:00+00:00": "2026-12-21T14:06:38.611814+00:00",
+  "halt|DPU|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:31.342330+00:00",
+  "halt|EJH|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:44.068355+00:00",
+  "halt|FFTT|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:22.692045+00:00",
+  "halt|HCAI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:17.021216+00:00",
+  "halt|ILAG|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:37.615600+00:00",
+  "halt|MGNX|T1|2026-12-21T05:00:00+00:00": "2026-12-21T21:11:36.919342+00:00",
+  "halt|MGNX|T2|2026-12-21T05:00:00+00:00": "2026-12-21T21:16:58.646545+00:00",
+  "halt|NCTY|T12|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:40.347625+00:00",
+  "halt|OMSW|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:46.898053+00:00",
+  "halt|PMAX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:19.857460+00:00",
+  "halt|PRLD|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:50.961174+00:00",
+  "halt|TROO|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:10.879783+00:00",
+  "halt|WFF|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:14.261753+00:00",
+  "halt|ZDGE|M|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:08.115497+00:00",
+  "halt|ZJYL|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:05.325857+00:00",
+  "headline|6 k ac immune sa 0001651625 filer|ACIU": "2026-12-21T12:06:19.827240+00:00",
+  "headline|6 k can fite biopharma ltd 0001536196 filer|CANF": "2026-12-21T12:05:39.725942+00:00",
+  "headline|6 k critical metals corp 0001951089 filer|CRML": "2026-12-21T14:02:14.377066+00:00",
+  "headline|6 k evaxion a s 0001828253 filer|EVAX": "2026-12-21T12:05:57.319170+00:00",
+  "headline|6 k genenta science s p a 0001838716 filer|SAEN": "2026-12-21T22:09:07.586217+00:00",
+  "headline|6 k lion group holding ltd 0001806524 filer|LGHL": "2026-12-21T13:02:34.428767+00:00",
+  "headline|6 k new found gold corp 0001840616 filer|NFGC": "2026-12-21T12:00:16.992695+00:00",
+  "headline|6 k obook holdings inc 0002025416 filer|OWLS": "2026-12-21T13:30:14.808591+00:00",
+  "headline|8 k aleanna inc 0001845123 filer|ANNA": "2026-12-21T11:24:40.805647+00:00",
+  "headline|8 k alzamend neuro inc 0001677077 filer|ALZN": "2026-12-21T22:07:41.629560+00:00",
+  "headline|8 k asp isotopes inc 0001921865 filer|ASPI": "2026-12-21T13:08:01.982415+00:00",
+  "headline|8 k autolus therapeutics plc 0001730463 filer|AUTL": "2026-12-21T21:11:08.853639+00:00",
+  "headline|8 k definitive healthcare corp 0001861795 filer|DH": "2026-12-21T12:02:48.254694+00:00",
+  "headline|8 k eledon pharmaceuticals inc 0001404281 filer|ELDN": "2026-12-21T11:19:50.386098+00:00",
+  "headline|8 k kartoon studios acquisition corp 0002160422 filer|KACQ-UN": "2026-12-21T22:26:17.082236+00:00",
+  "headline|alzamend neuro announces full data from massachusetts general hospital brain imaging study al001 bioequivalent to lithium carbonate in the blood with favorable trends in brain lithium delivery|ALZN": "2026-12-21T13:28:58.998515+00:00",
+  "headline|curis announces review of strategic alternatives to maximize stockholder value and receipt of nasdaq delisting determination|CRIS": "2026-12-21T14:02:32.300406+00:00",
+  "headline|hepsiburada announces intent to delist american depositary shares from nasdaq and deregister with the sec|HEPS": "2026-12-19T00:47:44.104927+00:00",
+  "headline|iht fiscal first three quarter revenues and pre depreciation income jump|IHT": "2026-12-19T00:47:36.501059+00:00",
+  "headline|loop industries welcomes canada india trade milestone highlights us 146 million investment in gujarat|LOOP": "2026-12-21T10:04:07.140523+00:00",
+  "headline|neurosense reports 35 lower nerve damage biomarker nfl p 0 001 with earlier primec treatment in exploratory phase 2b als analysis|NRSN": "2026-12-21T13:01:11.865765+00:00",
+  "headline|pharmala announces termination of license agreement with jupiter neurosciences and return of u s rights to ala 002|JUNS": "2026-12-19T00:47:39.053347+00:00",
+  "headline|pharmala reports first profitable fiscal year return of u s rights to ala 002 and japanese patent grant|JUNS": "2026-12-22T02:54:22.514945+00:00",
+  "headline|rezolve ai sets out five point plan for profitable growth in 2027|RZLV": "2026-12-19T18:03:54.407985+00:00",
+  "headline|ro launches novo s glemway nationwide on day one at the best available cash price|FGL": "2026-12-21T16:49:41.233045+00:00",
+  "headline|token cat limited announces receipt of nasdaq minimum bid price deficiency notice|TC": "2026-12-19T00:47:54.582343+00:00",
+  "headline|valion bio advances divestiture of velocity bioworks cdmo unit schedules january 2027 on site due diligence with strategic acquirer|VBIO": "2026-12-21T12:47:13.949022+00:00",
+  "https://www.globenewswire.com/news-release/2026/12/18/3424697/0/en/token-cat-limited-announces-receipt-of-nasdaq-minimum-bid-price-deficiency-notice.html|TC": "2026-12-19T00:47:54.582343+00:00",
+  "https://www.globenewswire.com/news-release/2026/12/18/3424738/0/en/hepsiburada-announces-intent-to-delist-american-depositary-shares-from-nasdaq-and-deregister-with-the-sec.html|HEPS": "2026-12-19T00:47:44.104927+00:00",
+  "https://www.globenewswire.com/news-release/2026/12/18/3424748/0/en/pharmala-announces-termination-of-license-agreement-with-jupiter-neurosciences-and-return-of-u-s-rights-to-ala-002.html|JUNS": "2026-12-19T00:47:39.053347+00:00",
+  "https://www.globenewswire.com/news-release/2026/12/18/3424752/36211/en/iht-fiscal-first-three-quarter-revenues-and-pre-depreciation-income-jump.html|IHT": "2026-12-19T00:47:36.501059+00:00",
+  "https://www.globenewswire.com/news-release/2026/12/19/3424783/0/en/rezolve-ai-sets-out-five-point-plan-for-profitable-growth-in-2027.html|RZLV": "2026-12-19T18:03:54.407985+00:00",
+  "https://www.globenewswire.com/news-release/2026/12/21/3425102/0/en/pharmala-reports-first-profitable-fiscal-year-return-of-u-s-rights-to-ala-002-and-japanese-patent-grant.html|JUNS": "2026-12-22T02:54:22.514945+00:00",
+  "https://www.globenewswire.com/news-release/2026/12/21/3425102/0/en/pharmala-reports-first-profitable-fiscal-year-return-of-u-s-rights-to-ala-002-and-japanese-patent-grant.html|JUNS|detail": "2026-12-22T02:54:35.055585+00:00",
+  "https://www.newswire.com/newsroom/en/clean-technology/loop-industries-welcomes-canada-india-trade-milestone-highlights-us146-million-investmen-1555097|LOOP": "2026-12-21T10:04:07.140523+00:00",
+  "https://www.newswire.com/newsroom/en/clean-technology/loop-industries-welcomes-canada-india-trade-milestone-highlights-us146-million-investmen-1555097|LOOP|detail": "2026-12-21T10:04:20.959066+00:00",
+  "https://www.newswire.com/newsroom/en/healthcare-and-pharmaceutical/valion-bio-advances-divestiture-of-velocity-bioworks-cdmo-unit-schedules-ja-1559981|VBIO": "2026-12-21T12:47:13.949022+00:00",
+  "https://www.newswire.com/newsroom/en/healthcare-and-pharmaceutical/valion-bio-advances-divestiture-of-velocity-bioworks-cdmo-unit-schedules-ja-1559981|VBIO|detail": "2026-12-21T12:47:22.156686+00:00",
+  "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|PPHC": "2026-12-18T22:15:56.800794+00:00",
+  "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRD": "2026-12-18T22:16:01.019722+00:00",
+  "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRF": "2026-12-18T22:16:00.073975+00:00",
+  "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|STRK": "2026-12-18T22:15:59.021327+00:00",
+  "https://www.prnewswire.com/news-releases/activation-capital-announces-executive-and-board-leadership-transition-302972056.html|ULCC": "2026-12-18T22:15:58.038502+00:00",
+  "https://www.prnewswire.com/news-releases/alzamend-neuro-announces-full-data-from-massachusetts-general-hospital-brain-imaging-study-al001-bioequivalent-to-lithium-carbonate-in-the-blood-with-favorable-trends-in-brain-lithium-delivery-302972775.html|ALZN": "2026-12-21T13:28:58.998515+00:00",
+  "https://www.prnewswire.com/news-releases/alzamend-neuro-announces-full-data-from-massachusetts-general-hospital-brain-imaging-study-al001-bioequivalent-to-lithium-carbonate-in-the-blood-with-favorable-trends-in-brain-lithium-delivery-302972775.html|ALZN|detail": "2026-12-21T13:29:09.002979+00:00",
+  "https://www.prnewswire.com/news-releases/curis-announces-review-of-strategic-alternatives-to-maximize-stockholder-value-and-receipt-of-nasdaq-delisting-determination-302972553.html|CRIS": "2026-12-21T14:02:32.300406+00:00",
+  "https://www.prnewswire.com/news-releases/curis-announces-review-of-strategic-alternatives-to-maximize-stockholder-value-and-receipt-of-nasdaq-delisting-determination-302972553.html|CRIS|detail": "2026-12-21T14:02:44.272240+00:00",
+  "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|NBHC": "2026-12-18T22:16:04.314286+00:00",
+  "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|STRD": "2026-12-18T22:16:08.338963+00:00",
+  "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|STRF": "2026-12-18T22:16:07.389960+00:00",
+  "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|STRK": "2026-12-18T22:16:06.428790+00:00",
+  "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|VALU": "2026-12-18T22:16:05.477248+00:00",
+  "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html|CAPS": "2026-12-18T22:16:03.260909+00:00",
+  "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html|RS": "2026-12-18T22:16:02.307762+00:00",
+  "https://www.prnewswire.com/news-releases/mosaic-announces-quarterly-dividend-of-0-22-per-share-302971867.html|MOS": "2026-12-18T22:16:09.628935+00:00",
+  "https://www.prnewswire.com/news-releases/neurosense-reports-35-lower-nerve-damage-biomarker-nfl-p0-001-with-earlier-primec-treatment-in-exploratory-phase-2b-als-analysis-302972731.html|NRSN": "2026-12-21T13:01:11.865765+00:00",
+  "https://www.prnewswire.com/news-releases/neurosense-reports-35-lower-nerve-damage-biomarker-nfl-p0-001-with-earlier-primec-treatment-in-exploratory-phase-2b-als-analysis-302972731.html|NRSN|detail": "2026-12-21T13:01:24.754199+00:00",
+  "https://www.prnewswire.com/news-releases/ro-launches-novos-glemway-nationwide-on-day-one-at-the-best-available-cash-price-302972958.html|FGL": "2026-12-21T16:49:41.233045+00:00",
+  "https://www.prnewswire.com/news-releases/ro-launches-novos-glemway-nationwide-on-day-one-at-the-best-available-cash-price-302972958.html|FGL|detail": "2026-12-21T16:49:58.525017+00:00",
+  "resume|AZI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:26.597980+00:00",
+  "resume|BDRX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:29.613509+00:00",
+  "resume|BGLC|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:35.834179+00:00",
+  "resume|DPU|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:32.385729+00:00",
+  "resume|EJH|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:45.131613+00:00",
+  "resume|FFTT|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:23.773736+00:00",
+  "resume|HCAI|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:18.106598+00:00",
+  "resume|ILAG|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:38.690807+00:00",
+  "resume|OMSW|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:48.005299+00:00",
+  "resume|PMAX|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:20.991118+00:00",
+  "resume|PRLD|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:52.063594+00:00",
+  "resume|TROO|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:11.968846+00:00",
+  "resume|WFF|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:15.363076+00:00",
+  "resume|ZDGE|M|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:09.158982+00:00",
+  "resume|ZJYL|LUDP|2026-12-18T05:00:00+00:00": "2026-12-18T22:40:06.401949+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0000764065-26-000129|CLF": "2026-12-18T22:18:08.440343+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0000950103-26-019485|NWCL": "2026-12-18T22:29:52.669131+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001006837-26-000147|VATE": "2026-12-18T22:17:52.036600+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001031203-26-000160|GPI": "2026-12-18T22:16:23.273385+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001062993-26-006622|NFGC": "2026-12-21T12:00:16.992695+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001062993-26-006622|NFGC|detail": "2026-12-21T12:00:28.438192+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001079973-26-001639|ASTI": "2026-12-18T22:18:18.762638+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-138792|AMBR": "2026-12-18T22:30:04.621665+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-139151|D": "2026-12-18T22:18:37.117036+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-139151|H": "2026-12-18T22:18:36.166593+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-139151|J": "2026-12-18T22:18:38.042210+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-139151|L": "2026-12-18T22:18:34.260397+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-139151|R": "2026-12-18T22:18:35.197276+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-139152|STC": "2026-12-18T22:18:31.558991+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-139189|UAMY": "2026-12-18T22:17:13.442322+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-139197|CSPI": "2026-12-18T22:16:49.203707+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-139729|KACQ-UN": "2026-12-21T22:26:17.082236+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001104659-26-139729|KACQ-UN|detail": "2026-12-21T22:26:29.500980+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001140361-26-048855|TLRY": "2026-12-18T22:28:20.480125+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001171843-26-008174|OBMT": "2026-12-18T22:17:15.267097+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001171843-26-008189|EVAX": "2026-12-21T12:05:57.319170+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001171843-26-008189|EVAX|detail": "2026-12-21T12:06:16.866585+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001185185-26-006142|RTB": "2026-12-18T22:16:51.270278+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503284|AHR": "2026-12-18T22:18:50.804777+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503296|D": "2026-12-18T22:18:40.838466+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503296|H": "2026-12-18T22:18:43.676360+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503296|L": "2026-12-18T22:18:39.880990+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503296|T": "2026-12-18T22:18:42.745709+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503296|W": "2026-12-18T22:18:41.794274+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503326|SPRO": "2026-12-18T22:18:09.973300+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503338|KOD": "2026-12-18T22:18:01.581462+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503355|DXLG": "2026-12-18T22:17:54.259793+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503386|CFTR-PA": "2026-12-18T22:17:16.899529+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503402|APVO": "2026-12-18T22:16:53.261548+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503413|FULC": "2026-12-18T22:16:42.261773+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503413|SLTE": "2026-12-18T22:16:41.225422+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503428|DRTTF": "2026-12-18T22:16:15.115879+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503799|ELDN": "2026-12-21T11:19:50.386098+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503799|ELDN|detail": "2026-12-21T11:20:04.712290+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503982|DH": "2026-12-21T12:02:48.254694+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-503982|DH|detail": "2026-12-21T12:03:05.397551+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-504395|ASPI": "2026-12-21T13:08:01.982415+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-504395|ASPI|detail": "2026-12-21T13:08:19.820776+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-504412|OWLS": "2026-12-21T13:30:14.808591+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001193125-26-504412|OWLS|detail": "2026-12-21T13:30:26.051650+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001206774-26-000645|TRNS": "2026-12-18T22:18:11.514123+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130668|MNY": "2026-12-18T22:29:57.259231+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130690|TKLF": "2026-12-18T22:29:39.836751+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130937|BYNO": "2026-12-18T22:18:26.573626+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130937|BYNOU": "2026-12-18T22:18:27.538779+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130937|BYNOW": "2026-12-18T22:18:28.482750+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130940|VAI": "2026-12-18T22:18:13.739829+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAJ": "2026-12-18T22:17:35.498923+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAR": "2026-12-18T22:17:30.606871+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAV": "2026-12-18T22:17:32.626990+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAX": "2026-12-18T22:17:33.560004+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAY": "2026-12-18T22:17:31.646451+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130962|SAZ": "2026-12-18T22:17:34.541028+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130970|HSCS": "2026-12-18T22:17:18.442861+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130970|HSCSW": "2026-12-18T22:17:19.386597+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130985|OLOX": "2026-12-18T22:16:19.896752+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130989|TE": "2026-12-18T22:16:18.339410+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-130992|HCTI": "2026-12-18T22:16:11.484306+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-131116|CANF": "2026-12-21T12:05:39.725942+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-131116|CANF|detail": "2026-12-21T12:05:55.321093+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-131130|LGHL": "2026-12-21T13:02:34.428767+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-131130|LGHL|detail": "2026-12-21T13:02:51.671862+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-131140|CRML": "2026-12-21T14:02:14.377066+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001213900-26-131140|CRML|detail": "2026-12-21T14:02:28.259356+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001214659-26-015641|GPUS": "2026-12-18T22:18:22.997378+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001214659-26-015641|GPUS-PD": "2026-12-18T22:18:23.947545+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001214659-26-015680|ALZN": "2026-12-21T22:07:41.629560+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001214659-26-015680|ALZN|detail": "2026-12-21T22:07:59.587444+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001398344-26-022016|SRV": "2026-12-18T22:17:58.745357+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001401914-26-000062|DARE": "2026-12-18T22:16:55.048880+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001437749-26-040307|GNPX": "2026-12-18T22:17:43.749203+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001437749-26-040313|ATER": "2026-12-18T22:17:27.136367+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001477932-26-007634|CTTH": "2026-12-18T22:16:37.857383+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057430|MBOT": "2026-12-18T22:18:20.308961+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057431|GLSI": "2026-12-18T22:18:16.796357+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057437|TELO": "2026-12-18T22:17:45.303304+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057453|VIPZ": "2026-12-18T22:17:25.188183+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057454|JUNS": "2026-12-18T22:17:21.962899+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057455|LGCY": "2026-12-18T22:17:23.688467+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057456|SOUL": "2026-12-18T22:17:06.450417+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057456|SOUL-RI": "2026-12-18T22:17:08.336303+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057456|SOUL-UN": "2026-12-18T22:17:07.388151+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057458|YYAI": "2026-12-18T22:17:10.069982+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057459|KUST": "2026-12-18T22:17:11.941165+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057474|WINV": "2026-12-18T22:16:43.923956+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057474|WINVR": "2026-12-18T22:16:44.943141+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057489|FGC": "2026-12-18T22:16:25.092684+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057489|FGCPP": "2026-12-18T22:16:26.046346+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057490|TNXP": "2026-12-18T22:16:13.221217+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057695|SAEN": "2026-12-21T22:09:07.586217+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001493152-26-057695|SAEN|detail": "2026-12-21T22:09:27.886641+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001628280-26-080412|ABOS": "2026-12-18T22:18:48.825004+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001628280-26-080453|PZZA": "2026-12-18T22:17:56.471145+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001628280-26-080461|BETR": "2026-12-18T22:17:41.307764+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001628280-26-080461|BETRW": "2026-12-18T22:17:42.253992+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001628280-26-080488|PLBY": "2026-12-18T22:27:53.772954+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001651625-26-000029|ACIU": "2026-12-21T12:06:19.827240+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001651625-26-000029|ACIU|detail": "2026-12-21T12:06:36.768537+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001683168-26-009672|YHNAF": "2026-12-18T22:16:57.950407+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001683168-26-009672|YHNUF": "2026-12-18T22:16:58.937968+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001683168-26-009673|APCX": "2026-12-18T22:17:01.644649+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001683168-26-009673|APCXW": "2026-12-18T22:17:02.593189+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001692951-26-000246|E": "2026-12-18T22:17:50.537635+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001692951-26-000246|J": "2026-12-18T22:17:49.588638+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001692951-26-000246|L": "2026-12-18T22:17:46.757677+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001692951-26-000246|T": "2026-12-18T22:17:47.685009+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001692951-26-000246|W": "2026-12-18T22:17:48.635559+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001730463-26-000156|AUTL": "2026-12-21T21:11:08.853639+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001730463-26-000156|AUTL|detail": "2026-12-21T21:11:22.871941+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001731122-26-001536|DTST": "2026-12-18T22:16:47.363319+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001829126-26-013618|NTHI": "2026-12-18T22:17:04.507811+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001845123-26-000009|ANNA": "2026-12-21T11:24:40.805647+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0001845123-26-000009|ANNA|detail": "2026-12-21T11:24:53.950497+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|E": "2026-12-18T22:18:05.038795+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|L": "2026-12-18T22:18:03.139301+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|R": "2026-12-18T22:18:04.097266+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|S": "2026-12-18T22:18:06.007519+00:00",
+  "urn:tag:sec.gov,2008:accession-number=0002035428-26-000080|U": "2026-12-18T22:18:06.943799+00:00"
+ },
+ "source_cooldowns": {},
+ "surge_alerts": {
+  "BGLC": {
+   "at": "2026-12-21T01:56:27.766346+00:00",
+   "date": "2026-12-21",
+   "score": 63.3
+  }
+ },
+ "surge_last_scan": "2026-12-21T01:58:53.615794+00:00",
+ "telegram_offset": 431057604
 }
