@@ -2,7 +2,7 @@
   "accumulation_alerts": {
     "ATER": "2026-12-18"
   },
-  "accumulation_last_scan": "2026-12-22T16:00:40.029388+00:00",
+  "accumulation_last_scan": "2026-12-22T16:05:21.473597+00:00",
   "body_cooldowns": {
     "Business Wire": {
       "consecutive_blocks": 7,
@@ -687,6 +687,11 @@
       "next_retry": "2026-12-22T17:41:19.150817+00:00",
       "updated": "2026-12-22T15:41:19.664669+00:00"
     },
+    "20261222365816en": {
+      "attempts": 0,
+      "next_retry": "2026-12-22T17:41:19.150817+00:00",
+      "updated": "2026-12-22T16:05:41.756747+00:00"
+    },
     "20261222368967en": {
       "attempts": 0,
       "next_retry": "2026-12-22T17:41:19.150817+00:00",
@@ -716,6 +721,11 @@
       "attempts": 0,
       "next_retry": "2026-12-22T17:41:19.150817+00:00",
       "updated": "2026-12-22T15:41:19.615568+00:00"
+    },
+    "20261222382861en": {
+      "attempts": 0,
+      "next_retry": "2026-12-22T17:41:19.150817+00:00",
+      "updated": "2026-12-22T16:05:41.755036+00:00"
     },
     "20261222383732en": {
       "attempts": 0,
@@ -1267,6 +1277,11 @@
       "next_retry": "2026-12-22T17:41:19.150817+00:00",
       "updated": "2026-12-22T15:41:19.350531+00:00"
     },
+    "20261222771961en": {
+      "attempts": 0,
+      "next_retry": "2026-12-22T17:41:19.150817+00:00",
+      "updated": "2026-12-22T16:05:41.756158+00:00"
+    },
     "20261222782924en": {
       "attempts": 0,
       "next_retry": "2026-12-22T17:41:19.150817+00:00",
@@ -1326,6 +1341,11 @@
       "attempts": 0,
       "next_retry": "2026-12-22T17:41:19.150817+00:00",
       "updated": "2026-12-22T15:41:19.701218+00:00"
+    },
+    "20261222843378en": {
+      "attempts": 0,
+      "next_retry": "2026-12-22T17:41:19.150817+00:00",
+      "updated": "2026-12-22T16:05:41.758332+00:00"
     },
     "20261222847118en": {
       "attempts": 0,
@@ -1432,6 +1452,11 @@
       "next_retry": "2026-12-22T17:41:19.150817+00:00",
       "updated": "2026-12-22T15:41:19.614379+00:00"
     },
+    "20261222938234en": {
+      "attempts": 0,
+      "next_retry": "2026-12-22T17:41:19.150817+00:00",
+      "updated": "2026-12-22T16:05:41.757766+00:00"
+    },
     "20261222938395en": {
       "attempts": 0,
       "next_retry": "2026-12-22T17:41:19.150817+00:00",
@@ -1526,11 +1551,11 @@
   "commands_pinned_v1": true,
   "counter": 186,
   "globenewswire": {
-    "consecutive_blocks": 4,
-    "cooldown_until": "2026-12-22T16:03:18.497985+00:00",
+    "consecutive_blocks": 5,
+    "cooldown_until": "2026-12-22T22:03:32.862851+00:00",
     "feeds": {
       "https://www.globenewswire.com/RssFeed/orgclass/1/feedTitle/GlobeNewswire%20-%20News%20About%20Public%20Companies": {
-        "last_attempt_at": "2026-12-22T10:03:18.497985+00:00"
+        "last_attempt_at": "2026-12-22T16:03:32.862851+00:00"
       },
       "https://www.globenewswire.com/RssFeed/subjectcode/13/feedTitle/GlobeNewswire%20-%20Earnings": {
         "last_attempt_at": "2026-12-22T02:54:19.010806+00:00"
@@ -1539,7 +1564,7 @@
         "last_attempt_at": "2026-12-22T02:54:19.367778+00:00"
       }
     },
-    "last_attempt_at": "2026-12-22T10:03:18.497985+00:00",
+    "last_attempt_at": "2026-12-22T16:03:32.862851+00:00",
     "last_status": "http_403",
     "last_success_at": "2026-12-22T02:54:19.367778+00:00"
   },
