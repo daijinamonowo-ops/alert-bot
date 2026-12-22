@@ -2,7 +2,7 @@
   "accumulation_alerts": {
     "ATER": "2026-12-18"
   },
-  "accumulation_last_scan": "2026-12-22T16:39:30.259737+00:00",
+  "accumulation_last_scan": "2026-12-22T16:44:25.358646+00:00",
   "body_cooldowns": {
     "Business Wire": {
       "consecutive_blocks": 7,
@@ -1111,6 +1111,11 @@
       "attempts": 0,
       "next_retry": "2026-12-22T17:41:19.150817+00:00",
       "updated": "2026-12-22T15:41:19.569625+00:00"
+    },
+    "20261222610927it": {
+      "attempts": 0,
+      "next_retry": "2026-12-22T17:41:19.150817+00:00",
+      "updated": "2026-12-22T16:46:00.525850+00:00"
     },
     "20261222616213en": {
       "attempts": 0,
