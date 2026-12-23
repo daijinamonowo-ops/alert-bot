@@ -4,7 +4,7 @@
     "RNTX": "2026-12-24",
     "XRX": "2026-12-23"
   },
-  "accumulation_last_scan": "2026-12-23T21:26:33.761065+00:00",
+  "accumulation_last_scan": "2026-12-23T21:29:01.717856+00:00",
   "body_cooldowns": {
     "Business Wire": {
       "consecutive_blocks": 21,
@@ -667,7 +667,7 @@
     }
   },
   "commands_pinned_v1": true,
-  "counter": 202,
+  "counter": 203,
   "globenewswire": {
     "consecutive_blocks": 9,
     "cooldown_until": "2026-12-23T22:08:50.112208+00:00",
@@ -904,6 +904,7 @@
     "form4|urn:tag:sec.gov,2008:accession-number=0001193125-26-507330|YSG": "2026-12-23T11:22:26.470966+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001213900-26-131091|XTIA": "2026-12-21T11:05:32.777182+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001213900-26-131509|OPTU": "2026-12-21T23:58:16.079586+00:00",
+    "form4|urn:tag:sec.gov,2008:accession-number=0001373604-26-000095|LENZ": "2026-12-23T21:29:38.419098+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001437749-26-040617|AMS": "2026-12-22T23:58:58.509978+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001482541-26-000105|BNC": "2026-12-22T21:03:21.618037+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001493152-26-058093|RCT": "2026-12-23T19:31:30.451717+00:00",
