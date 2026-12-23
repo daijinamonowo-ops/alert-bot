@@ -319,6 +319,17 @@
     "source": "SEC 공시 (6-K)",
     "title": "6-K - Cuprina Holdings (Cayman) LTD (0001995704) (Filer)"
   },
+  "CVRX": {
+    "added_at": "2026-12-23T21:17:18.982091+00:00",
+    "catalysts": [
+      "상장폐지 결정 철회·상장 유지"
+    ],
+    "company": "CVRx, Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1235912/000110465926140611/0001104659-26-140611-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - CVRx, Inc. (0001235912) (Filer)"
+  },
   "D": {
     "added_at": "2026-12-18T22:18:40.838503+00:00",
     "catalysts": [
@@ -851,6 +862,17 @@
     "link": "https://www.sec.gov/Archives/edgar/data/1478454/000117184326008174/0001171843-26-008174-index.htm",
     "source": "SEC 공시",
     "title": "8-K - Opportunity Bancorp, Inc. (0001478454) (Filer)"
+  },
+  "OGEN": {
+    "added_at": "2026-12-23T21:17:33.343417+00:00",
+    "catalysts": [
+      "상장폐지 결정 철회·상장 유지"
+    ],
+    "company": "ORAGENICS INC",
+    "exchange": "NYSE",
+    "link": "https://www.sec.gov/Archives/edgar/data/1174940/000149315226058147/0001493152-26-058147-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - ORAGENICS INC (0001174940) (Filer)"
   },
   "OLOX": {
     "added_at": "2026-12-18T22:16:19.896767+00:00",
