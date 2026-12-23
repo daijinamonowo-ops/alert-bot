@@ -889,7 +889,13 @@
     "TWLVR|T1|2026-12-23T05:00:00+00:00": {
       "halt_sent": "skipped-filter"
     },
+    "TWLVR|T2|2026-12-23T05:00:00+00:00": {
+      "halt_sent": "skipped-filter"
+    },
     "TWLVU|T1|2026-12-23T05:00:00+00:00": {
+      "halt_sent": "skipped-filter"
+    },
+    "TWLVU|T2|2026-12-23T05:00:00+00:00": {
       "halt_sent": "skipped-filter"
     },
     "TWLV|LUDP|2026-12-18T05:00:00+00:00": {
@@ -897,6 +903,9 @@
       "resume_sent": "skipped-filter"
     },
     "TWLV|T1|2026-12-23T05:00:00+00:00": {
+      "halt_sent": "skipped-filter"
+    },
+    "TWLV|T2|2026-12-23T05:00:00+00:00": {
       "halt_sent": "skipped-filter"
     },
     "UCFIW|T12|2025-10-01T04:00:00+00:00": {
