@@ -605,6 +605,17 @@
     "source": "SEC 공시",
     "title": "8-K - HeartSciences Inc. (0001468492) (Filer)"
   },
+  "HUMA": {
+    "added_at": "2026-12-23T13:01:33.099599+00:00",
+    "catalysts": [
+      "상장폐지 결정 철회·상장 유지"
+    ],
+    "company": "Humacyte, Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1818382/000119312526507401/0001193125-26-507401-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Humacyte, Inc. (0001818382) (Filer)"
+  },
   "IHT": {
     "added_at": "2026-12-19T00:47:36.903051+00:00",
     "catalysts": [
