@@ -695,7 +695,7 @@
     }
   },
   "commands_pinned_v1": true,
-  "counter": 205,
+  "counter": 206,
   "globenewswire": {
     "consecutive_blocks": 9,
     "cooldown_until": "2026-12-23T22:08:50.112208+00:00",
@@ -922,6 +922,7 @@
     "form4|urn:tag:sec.gov,2008:accession-number=0000902664-26-004924|XBP": "2026-12-22T00:06:39.292557+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0000912282-26-001711|BGDE": "2026-12-21T23:18:13.228883+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0000919574-26-008574|PYXS": "2026-12-22T23:35:06.776548+00:00",
+    "form4|urn:tag:sec.gov,2008:accession-number=0000921895-26-003390|BTMD": "2026-12-23T21:36:26.052824+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001104659-26-139213|FSCO": "2026-12-18T22:39:54.777785+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001104659-26-139612|DLHC": "2026-12-21T21:16:52.822337+00:00",
     "form4|urn:tag:sec.gov,2008:accession-number=0001104659-26-140009|KTTA": "2026-12-22T17:47:12.176863+00:00",
