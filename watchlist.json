@@ -251,6 +251,18 @@
     "source": "SEC 공시",
     "title": "8-K - Cantor Fitzgerald Income Trust, Inc. (0001666244) (Filer)"
   },
+  "CLDI": {
+    "added_at": "2026-12-23T22:02:21.299917+00:00",
+    "catalysts": [
+      "Fast Track 지정",
+      "독점 라이선스·글로벌 권리 계약"
+    ],
+    "company": "Calidi Biotherapeutics, Inc.",
+    "exchange": "NYSE",
+    "link": "https://www.sec.gov/Archives/edgar/data/1855485/000119312526508758/0001193125-26-508758-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Calidi Biotherapeutics, Inc. (0001855485) (Filer)"
+  },
   "CLF": {
     "added_at": "2026-12-18T22:18:08.440359+00:00",
     "catalysts": [
@@ -951,6 +963,17 @@
     "link": "https://www.sec.gov/Archives/edgar/data/1412502/000110465926139151/0001104659-26-139151-index.htm",
     "source": "SEC 공시",
     "title": "8-K - Sterling Real Estate Trust (0001412502) (Filer)"
+  },
+  "RIME": {
+    "added_at": "2026-12-23T22:01:53.498004+00:00",
+    "catalysts": [
+      "상장유지 기준 회복"
+    ],
+    "company": "Algorhythm Holdings, Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/923601/000149315226058201/0001493152-26-058201-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Algorhythm Holdings, Inc. (0000923601) (Filer)"
   },
   "RNTX": {
     "added_at": "2026-12-22T13:31:47.864114+00:00",
