@@ -4,7 +4,7 @@
     "RNTX": "2026-12-24",
     "XRX": "2026-12-23"
   },
-  "accumulation_last_scan": "2026-12-23T21:44:30.444274+00:00",
+  "accumulation_last_scan": "2026-12-23T21:46:57.449647+00:00",
   "body_cooldowns": {
     "Business Wire": {
       "consecutive_blocks": 21,
@@ -692,6 +692,13 @@
       "holds": 6,
       "next_retry": "2026-12-23T23:10:18.941787+00:00",
       "updated": "2026-12-23T21:10:19.154085+00:00"
+    },
+    "urn:tag:sec.gov,2008:accession-number=0001213900-26-132546": {
+      "attempts": 1,
+      "first_seen": "2026-12-23T21:47:41.442044+00:00",
+      "holds": 0,
+      "next_retry": "2026-12-23T22:17:41.442044+00:00",
+      "updated": "2026-12-23T21:47:41.442044+00:00"
     }
   },
   "commands_pinned_v1": true,
