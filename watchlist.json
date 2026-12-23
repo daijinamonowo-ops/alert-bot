@@ -306,6 +306,17 @@
     "source": "SEC 공시",
     "title": "8-K - CSP INC /MA/ (0000356037) (Filer)"
   },
+  "CTOR": {
+    "added_at": "2026-12-23T22:21:35.231533+00:00",
+    "catalysts": [
+      "FDA 승인·허가"
+    ],
+    "company": "CITIUS ONCOLOGY, INC.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1851484/000121390026132617/0001213900-26-132617-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - CITIUS ONCOLOGY, INC. (0001851484) (Filer)"
+  },
   "CTTH": {
     "added_at": "2026-12-18T22:16:37.857400+00:00",
     "catalysts": [
@@ -319,6 +330,17 @@
     "link": "https://www.sec.gov/Archives/edgar/data/1035422/000147793226007634/0001477932-26-007634-index.htm",
     "source": "SEC 공시",
     "title": "8-K - CTT PHARMACEUTICAL HOLDINGS, INC. (0001035422) (Filer)"
+  },
+  "CTXR": {
+    "added_at": "2026-12-23T22:21:53.478930+00:00",
+    "catalysts": [
+      "FDA 승인·허가"
+    ],
+    "company": "Citius Pharmaceuticals, Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1506251/000121390026132618/0001213900-26-132618-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Citius Pharmaceuticals, Inc. (0001506251) (Filer)"
   },
   "CUPR": {
     "added_at": "2026-12-22T14:01:51.580214+00:00",
