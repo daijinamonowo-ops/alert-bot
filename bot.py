@@ -12,7 +12,7 @@
 
 실행
   python bot.py                    # 실제 수집·발송
-  python bot.py --watch            # 약 4분간 45초 간격으로 반복 수집
+  python bot.py --watch            # 1사이클만 수집 (외부 스케줄러가 2분마다 호출)
   python bot.py --dry-run          # 발송하지 않고 감지 결과만 로그 출력
   python bot.py --test-telegram    # 텔레그램 테스트 메시지 1건 발송
   python bot.py --self-test        # 네트워크 없이 내부 로직 점검
@@ -134,7 +134,10 @@ YAHOO_HEADLINE_RSS = ("https://feeds.finance.yahoo.com/rss/2.0/headline"
 YAHOO_CACHE_SECONDS = int(os.environ.get("YAHOO_CACHE_SECONDS", "600"))
 INSIDER_MIN_BUY_USD = float(os.environ.get("INSIDER_MIN_BUY_USD", "25000"))
 SCHEDULED_PRICE_LOOKUP_LIMIT = int(os.environ.get("SCHEDULED_PRICE_LOOKUP_LIMIT", "40"))
-WATCH_SECONDS = int(os.environ.get("WATCH_SECONDS", "240"))
+# 외부 스케줄러가 2분마다 호출하므로 한 실행은 1사이클만 돈다.
+# 예전 기본값 240초는 2사이클+대기로 실행이 4~5분이 돼 다음 호출이
+# 대기하다 취소됐고, 실제 간격이 약 6분으로 벌어졌다(2026-12-23 점검).
+WATCH_SECONDS = int(os.environ.get("WATCH_SECONDS", "0"))
 WATCH_INTERVAL_SECONDS = int(os.environ.get("WATCH_INTERVAL_SECONDS", "45"))
 # 거래소 정보가 있는 파일을 먼저 읽어 OTC·비상장 종목을 제외한다.
 SEC_TICKER_URLS = [
@@ -2491,6 +2494,35 @@ def sort_catalyst_entries(entries, by_ticker, by_cik, seen_ids=None):
     return sorted(entries, key=key)
 
 
+def _partition_pending_entries(entries, seen_ids, body_retry, now):
+    """이미 본 항목과 재시도 대기 항목을 처리 루프 전에 한 번에 분리한다.
+
+    (처리할 목록, 이미 본 건수, 재시도 대기 건수)를 돌려준다.
+    예전에는 수백 건의 본 항목·대기 항목도 루프를 한 건씩 돌며
+    명령 폴링 확인까지 거쳤고, 같은 항목이 한 피드 묶음에 중복으로
+    실리면 두 번 처리될 수도 있었다. 교차 확인용 원본 목록(entries)은
+    호출 쪽이 그대로 들고 있고, 여기서는 처리 대상만 거른다.
+    """
+    pending = []
+    seen_skip = 0
+    waiting = 0
+    queued_ids = set()
+    for source, item in entries:
+        item_id = str(item.get("id") or item.get("link") or item.get("title"))
+        if not item_id or item_id in seen_ids or item_id in queued_ids:
+            seen_skip += 1
+            continue
+        action, _info = _body_retry_next(
+            (body_retry or {}).get(item_id), now)
+        if action == "wait":
+            seen_skip += 1
+            waiting += 1
+            continue
+        queued_ids.add(item_id)
+        pending.append((source, item))
+    return pending, seen_skip, waiting
+
+
 def cross_sources(item, ticker, entries, by_ticker, by_cik):
     """같은 소식이 실린 다른 출처 목록. 첫 알림을 늦추지 않는 교차 확인용."""
     own = _source_label(item.get("source", ""))
@@ -2898,6 +2930,49 @@ def enrich_item(item, by_ticker, by_cik):
 # 차단만 길어지므로, 간격을 두고 제한 횟수만 다시 본다.
 BODY_RETRY_MAX = 3            # 실패 후 다시 시도하는 최대 횟수
 BODY_RETRY_INTERVAL_MIN = 30  # 재시도 간격(분)
+# 서킷 보류는 재시도 횟수를 소비하지 않아, 상한이 없으면 같은 항목이
+# 무기한 보류로 남아 대기 큐가 수백 건까지 쌓인다(2026-12-23 점검 약 300건).
+BODY_RETRY_HOLD_MAX = 6       # 서킷 보류 최대 횟수
+BODY_RETRY_MAX_AGE_HOURS = 12  # 첫 보류 후 이 시간이 지나면 만료(당일 뉴스만 봄)
+BODY_RETRY_QUEUE_MAX = 100    # 재시도 대기 큐 상한(최신 항목 우선 유지)
+
+
+def _body_retry_first_seen(state, now):
+    """재시도 항목이 처음 보류된 시각. 구버전 상태는 updated로 대신한다."""
+    if isinstance(state, dict):
+        for key in ("first_seen", "updated"):
+            parsed = _parse_bar_time(state.get(key))
+            if parsed is not None:
+                return parsed
+    return now
+
+
+def _prune_body_retry(body_retry, now):
+    """만료된 재시도 기록을 버리고 큐 상한을 넘으면 오래된 것부터 버린다.
+
+    (남은 dict, 버린 건수)를 돌려준다. 알림 기준은 바꾸지 않고
+    원문을 끝내 못 읽은 오래된 항목의 대기만 정리한다.
+    """
+    if not isinstance(body_retry, dict):
+        return {}, 0
+    cutoff = now - timedelta(hours=BODY_RETRY_MAX_AGE_HOURS)
+    kept = {}
+    for key, state in body_retry.items():
+        if not isinstance(state, dict):
+            continue
+        if _body_retry_first_seen(state, now) < cutoff:
+            continue
+        kept[key] = state
+    dropped = len(body_retry) - len(kept)
+    if len(kept) > BODY_RETRY_QUEUE_MAX:
+        ordered = sorted(
+            kept.items(),
+            key=lambda kv: _parse_bar_time(kv[1].get("updated"))
+            or _body_retry_first_seen(kv[1], now),
+            reverse=True)
+        dropped += len(kept) - BODY_RETRY_QUEUE_MAX
+        kept = dict(ordered[:BODY_RETRY_QUEUE_MAX])
+    return kept, dropped
 
 
 def _body_retry_next(state, now):
@@ -2910,6 +2985,9 @@ def _body_retry_next(state, now):
     if not isinstance(state, dict):
         return "retry", 0
     attempts = int(state.get("attempts", 0) or 0)
+    if _body_retry_first_seen(state, now) < now - timedelta(
+            hours=BODY_RETRY_MAX_AGE_HOURS):
+        return "give_up", attempts
     if attempts > BODY_RETRY_MAX:
         return "give_up", attempts
     next_at = _parse_bar_time(state.get("next_retry"))
@@ -2927,9 +3005,17 @@ def _body_retry_schedule(state, now, count_attempt=True, retry_at=None):
     횟수를 소비하지 않고, retry_at(서킷 종료 시각)에 다시 본다.
     """
     attempts = int((state or {}).get("attempts", 0) or 0)
+    holds = int((state or {}).get("holds", 0) or 0)
+    first_seen = _body_retry_first_seen(state, now)
+    if first_seen < now - timedelta(hours=BODY_RETRY_MAX_AGE_HOURS):
+        return None, False
     if count_attempt:
         attempts += 1
         if attempts > BODY_RETRY_MAX:
+            return None, False
+    else:
+        holds += 1
+        if holds > BODY_RETRY_HOLD_MAX:
             return None, False
     next_retry = retry_at or (now + timedelta(
         minutes=BODY_RETRY_INTERVAL_MIN))
@@ -2937,6 +3023,8 @@ def _body_retry_schedule(state, now, count_attempt=True, retry_at=None):
         next_retry = now + timedelta(minutes=BODY_RETRY_INTERVAL_MIN)
     return {
         "attempts": attempts,
+        "holds": holds,
+        "first_seen": first_seen.isoformat(),
         "next_retry": next_retry.isoformat(),
         "updated": now.isoformat(),
     }, True
@@ -7860,13 +7948,13 @@ def run_once(dry_run=False):
     body_retry = alerts.get("body_retry", {})
     if not isinstance(body_retry, dict):
         body_retry = {}
-    # 오래된 재시도 기록은 정리한다(조회 범위 24시간을 한참 지난 것).
-    _retry_cutoff = datetime.now(timezone.utc) - timedelta(hours=48)
-    body_retry = {
-        k: v for k, v in body_retry.items()
-        if isinstance(v, dict)
-        and (_parse_bar_time(v.get("updated")) or _retry_cutoff) >= _retry_cutoff
-    }
+    # 재시도 대기는 만료(첫 보류 후 12시간)와 큐 상한으로 정리한다.
+    body_retry, _retry_dropped = _prune_body_retry(
+        body_retry, datetime.now(timezone.utc))
+    if _retry_dropped:
+        log("원문 재시도 대기 정리",
+            f"만료·상한 초과 {_retry_dropped}건 제거, "
+            f"남은 대기 {len(body_retry)}건")
 
     _gnw_init_from_alerts(alerts, persist=not dry_run)
     _source_init_from_alerts(alerts, persist=not dry_run)
@@ -8058,6 +8146,14 @@ def run_once(dry_run=False):
             funnel["source_latest"].setdefault(source, None)
         entries.extend((source, item) for item in items)
     entries = sort_catalyst_entries(entries, by_ticker, by_cik, seen_ids=set(seen))
+    # 이미 본 항목·재시도 대기 항목은 루프 전에 분리해 빠르게 건너뛴다.
+    # entries 원본은 교차 확인(cross_sources)용으로 그대로 유지한다.
+    pending_entries, _seen_skip, _retry_waiting = _partition_pending_entries(
+        entries, set(seen), body_retry, datetime.now(timezone.utc))
+    funnel["checked"] += len(entries)
+    funnel["seen_skip"] += _seen_skip
+    funnel["body_retry_waiting"] += _retry_waiting
+    total += len(entries)
 
     def hold_for_body_retry(item_id, source, item):
         """원문 실패로 판정이 안 선 항목을 확정하지 않고 재시도를 예약한다.
@@ -8065,6 +8161,12 @@ def run_once(dry_run=False):
         예약했으면 True( seen에 넣지 않음), 재시도를 다 썼으면 False.
         """
         now = datetime.now(timezone.utc)
+        if item_id not in body_retry and len(body_retry) >= BODY_RETRY_QUEUE_MAX:
+            funnel["body_retry_give_up"] += 1
+            log("원문 실패 재시도 포기", source,
+                f"재시도 대기 상한 {BODY_RETRY_QUEUE_MAX}건 도달",
+                item["title"][:120])
+            return False
         circuit_open = bool(item.get("_body_circuit_open"))
         new_state, scheduled = _body_retry_schedule(
             body_retry.get(item_id), now,
@@ -8093,15 +8195,12 @@ def run_once(dry_run=False):
                 item["title"][:120])
         return True
 
-    for source, item in entries:
+    for source, item in pending_entries:
         maybe_poll_commands()
         if stop:
             break
-        total += 1
-        funnel["checked"] += 1
         item_id = str(item.get("id") or item.get("link") or item.get("title"))
         if not item_id or item_id in seen:
-            funnel["seen_skip"] += 1
             continue
         hkey = headline_key(item.get("title", ""))
         published_dt = item.get("published_dt")
@@ -8119,9 +8218,7 @@ def run_once(dry_run=False):
         retry_action, _retry_info = _body_retry_next(
             body_retry.get(item_id), datetime.now(timezone.utc))
         if retry_action == "wait":
-            # 원문 재시도 시각 전이라 이번 실행에서는 건드리지 않는다.
-            funnel["seen_skip"] += 1
-            funnel["body_retry_waiting"] += 1
+            # 루프 전 분리에서 이미 셌으므로 여기서는 건너뛰기만 한다.
             continue
         funnel["new_items"] += 1
         if published_dt:
@@ -9766,6 +9863,48 @@ def self_test():
     assert _body_retry_next(held_state, circuit_now)[0] == "wait"
     assert _body_retry_next(
         held_state, circuit_now + timedelta(minutes=30))[0] == "retry"
+    # 재시도 만료·서킷 보류 상한·큐 상한 (2026-12-23 실행 시간 단축).
+    old_state = {"attempts": 0, "holds": 0,
+                 "first_seen": (retry_now - timedelta(hours=13)).isoformat(),
+                 "next_retry": retry_now.isoformat(),
+                 "updated": retry_now.isoformat()}
+    assert _body_retry_next(old_state, retry_now)[0] == "give_up"
+    assert _body_retry_schedule(old_state, retry_now) == (None, False)
+    hold_state = None
+    for _ in range(BODY_RETRY_HOLD_MAX):
+        hold_state, hold_ok = _body_retry_schedule(
+            hold_state, retry_now, count_attempt=False,
+            retry_at=retry_now + timedelta(minutes=30))
+        assert hold_ok
+    assert hold_state["holds"] == BODY_RETRY_HOLD_MAX
+    assert hold_state["attempts"] == 0
+    assert _body_retry_schedule(
+        hold_state, retry_now, count_attempt=False,
+        retry_at=retry_now + timedelta(minutes=30)) == (None, False)
+    big_queue = {
+        f"item-{i}": {"attempts": 1,
+                      "first_seen": retry_now.isoformat(),
+                      "updated": (retry_now + timedelta(seconds=i)).isoformat()}
+        for i in range(BODY_RETRY_QUEUE_MAX + 50)}
+    big_queue["expired"] = dict(old_state)
+    pruned, dropped = _prune_body_retry(big_queue, retry_now)
+    assert len(pruned) == BODY_RETRY_QUEUE_MAX, len(pruned)
+    assert dropped == 51, dropped
+    assert "expired" not in pruned and "item-0" not in pruned
+    # 이미 본 항목·재시도 대기·중복은 루프 전에 분리된다.
+    wait_state, _ = _body_retry_schedule(None, retry_now)
+    sample_entries = [
+        ("PR Newswire", {"id": "seen-1", "title": "old"}),
+        ("PR Newswire", {"id": "wait-1", "title": "waiting"}),
+        ("PR Newswire", {"id": "new-1", "title": "fresh"}),
+        ("Business Wire", {"id": "new-1", "title": "fresh dup"}),
+    ]
+    pending, seen_skip, waiting = _partition_pending_entries(
+        sample_entries, {"seen-1"}, {"wait-1": wait_state}, retry_now)
+    assert [item["id"] for _src, item in pending] == ["new-1"], pending
+    assert seen_skip == 3 and waiting == 1, (seen_skip, waiting)
+    # 한 실행은 기본 1사이클만 돈다(외부 호출 2분 간격과 맞춤).
+    assert WATCH_SECONDS == 0 or os.environ.get("WATCH_SECONDS")
     # 퍼널 로그에 재시도 보류 건수가 찍힌다.
     held_funnel = _new_funnel()
     held_funnel.update({"body_retry_scheduled": 4, "body_circuit_held": 3,
