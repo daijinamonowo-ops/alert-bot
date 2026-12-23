@@ -4,7 +4,7 @@
     "RNTX": "2026-12-24",
     "XRX": "2026-12-23"
   },
-  "accumulation_last_scan": "2026-12-23T21:29:01.717856+00:00",
+  "accumulation_last_scan": "2026-12-23T21:31:24.662460+00:00",
   "body_cooldowns": {
     "Business Wire": {
       "consecutive_blocks": 21,
@@ -667,7 +667,7 @@
     }
   },
   "commands_pinned_v1": true,
-  "counter": 203,
+  "counter": 204,
   "globenewswire": {
     "consecutive_blocks": 9,
     "cooldown_until": "2026-12-23T22:08:50.112208+00:00",
@@ -952,6 +952,7 @@
     "headline|8 k alzamend neuro inc 0001677077 filer|ALZN": "2026-12-21T22:07:41.629560+00:00",
     "headline|8 k asp isotopes inc 0001921865 filer|ASPI": "2026-12-21T13:08:01.982415+00:00",
     "headline|8 k autolus therapeutics plc 0001730463 filer|AUTL": "2026-12-21T21:11:08.853639+00:00",
+    "headline|8 k beyond air inc 0001641631 filer|XAIR": "2026-12-23T21:31:39.797465+00:00",
     "headline|8 k cvrx inc 0001235912 filer|CVRX": "2026-12-23T21:17:07.691446+00:00",
     "headline|8 k definitive healthcare corp 0001861795 filer|DH": "2026-12-21T12:02:48.254694+00:00",
     "headline|8 k eledon pharmaceuticals inc 0001404281 filer|ELDN": "2026-12-21T11:19:50.386098+00:00",
@@ -1130,6 +1131,8 @@
     "urn:tag:sec.gov,2008:accession-number=0001493152-26-057796|CUPR|detail": "2026-12-22T14:01:51.168652+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001493152-26-058147|OGEN": "2026-12-23T21:17:21.264334+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001493152-26-058147|OGEN|detail": "2026-12-23T21:17:32.931358+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001493152-26-058170|XAIR": "2026-12-23T21:31:39.797465+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001493152-26-058170|XAIR|detail": "2026-12-23T21:31:53.921094+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001628280-26-080412|ABOS": "2026-12-18T22:18:48.825004+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001628280-26-080453|PZZA": "2026-12-18T22:17:56.471145+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001628280-26-080461|BETR": "2026-12-18T22:17:41.307764+00:00",

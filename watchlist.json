@@ -1435,6 +1435,18 @@
     "source": "SEC 공시",
     "title": "8-K - WinVest Acquisition Corp. (0001854463) (Filer)"
   },
+  "XAIR": {
+    "added_at": "2026-12-23T21:31:54.330181+00:00",
+    "catalysts": [
+      "주요 평가지표 달성",
+      "FDA 승인·허가"
+    ],
+    "company": "Beyond Air, Inc.",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1641631/000149315226058170/0001493152-26-058170-index.htm",
+    "source": "SEC 공시 (8-K)",
+    "title": "8-K - Beyond Air, Inc. (0001641631) (Filer)"
+  },
   "YHNAF": {
     "added_at": "2026-12-18T22:16:57.950421+00:00",
     "catalysts": [
