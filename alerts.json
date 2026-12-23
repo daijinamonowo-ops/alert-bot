@@ -667,7 +667,7 @@
     }
   },
   "commands_pinned_v1": true,
-  "counter": 204,
+  "counter": 205,
   "globenewswire": {
     "consecutive_blocks": 9,
     "cooldown_until": "2026-12-23T22:08:50.112208+00:00",
@@ -946,6 +946,7 @@
     "headline|6 k evaxion a s 0001828253 filer|EVAX": "2026-12-21T12:05:57.319170+00:00",
     "headline|6 k genenta science s p a 0001838716 filer|SAEN": "2026-12-21T22:09:07.586217+00:00",
     "headline|6 k lion group holding ltd 0001806524 filer|LGHL": "2026-12-21T13:02:34.428767+00:00",
+    "headline|6 k natuzzi s p a 0000900391 filer|NTZ": "2026-12-23T21:32:47.188349+00:00",
     "headline|6 k new found gold corp 0001840616 filer|NFGC": "2026-12-21T12:00:16.992695+00:00",
     "headline|6 k obook holdings inc 0002025416 filer|OWLS": "2026-12-21T13:30:14.808591+00:00",
     "headline|8 k aleanna inc 0001845123 filer|ANNA": "2026-12-21T11:24:40.805647+00:00",
@@ -1076,6 +1077,8 @@
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-506203|RNTX|detail": "2026-12-22T13:31:47.458000+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-507401|HUMA": "2026-12-23T13:01:21.785610+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001193125-26-507401|HUMA|detail": "2026-12-23T13:01:32.691699+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001193125-26-508665|NTZ": "2026-12-23T21:32:47.188349+00:00",
+    "urn:tag:sec.gov,2008:accession-number=0001193125-26-508665|NTZ|detail": "2026-12-23T21:32:56.079583+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001206774-26-000645|TRNS": "2026-12-18T22:18:11.514123+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-130668|MNY": "2026-12-18T22:29:57.259231+00:00",
     "urn:tag:sec.gov,2008:accession-number=0001213900-26-130690|TKLF": "2026-12-18T22:29:39.836751+00:00",

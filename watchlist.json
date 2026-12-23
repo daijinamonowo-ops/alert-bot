@@ -831,6 +831,17 @@
     "source": "SEC 공시",
     "title": "8-K - NEONC TECHNOLOGIES HOLDINGS, INC. (0001979414) (Filer)"
   },
+  "NTZ": {
+    "added_at": "2026-12-23T21:32:56.488975+00:00",
+    "catalysts": [
+      "상장폐지 결정 철회·상장 유지"
+    ],
+    "company": "NATUZZI S P A",
+    "exchange": "NYSE",
+    "link": "https://www.sec.gov/Archives/edgar/data/900391/000119312526508665/0001193125-26-508665-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - NATUZZI S P A (0000900391) (Filer)"
+  },
   "NWCL": {
     "added_at": "2026-12-18T22:29:52.669149+00:00",
     "catalysts": [
