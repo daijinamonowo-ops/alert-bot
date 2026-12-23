@@ -4,7 +4,7 @@
     "RNTX": "2026-12-23",
     "XRX": "2026-12-23"
   },
-  "accumulation_last_scan": "2026-12-23T11:54:33.976328+00:00",
+  "accumulation_last_scan": "2026-12-23T11:56:35.024628+00:00",
   "body_cooldowns": {
     "Business Wire": {
       "consecutive_blocks": 16,
@@ -101,6 +101,13 @@
       "attempts": 0,
       "next_retry": "2026-12-23T03:44:39.415946+00:00",
       "updated": "2026-12-23T01:44:40.051305+00:00"
+    },
+    "20261222100705en": {
+      "attempts": 0,
+      "first_seen": "2026-12-23T11:56:53.971479+00:00",
+      "holds": 1,
+      "next_retry": "2026-12-23T13:05:23.776764+00:00",
+      "updated": "2026-12-23T11:56:53.971479+00:00"
     },
     "20261222138074en": {
       "attempts": 0,
@@ -726,9 +733,18 @@
       "halt_sent": "2026-12-18T22:40:11.282128+00:00",
       "resume_sent": "2026-12-18T22:40:12.370972+00:00"
     },
+    "TWLVR|T1|2026-12-23T05:00:00+00:00": {
+      "halt_sent": "skipped-filter"
+    },
+    "TWLVU|T1|2026-12-23T05:00:00+00:00": {
+      "halt_sent": "skipped-filter"
+    },
     "TWLV|LUDP|2026-12-18T05:00:00+00:00": {
       "halt_sent": "skipped-filter",
       "resume_sent": "skipped-filter"
+    },
+    "TWLV|T1|2026-12-23T05:00:00+00:00": {
+      "halt_sent": "skipped-filter"
     },
     "UCFIW|T12|2025-10-01T04:00:00+00:00": {
       "halt_sent": "skipped-old"
