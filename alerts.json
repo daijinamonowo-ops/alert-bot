@@ -6,7 +6,7 @@
     "RNTX": "2026-12-24",
     "XRX": "2026-12-23"
   },
-  "accumulation_last_scan": "2026-12-24T15:24:33.254647+00:00",
+  "accumulation_last_scan": "2026-12-24T15:28:58.584544+00:00",
   "body_cooldowns": {
     "Business Wire": {
       "consecutive_blocks": 30,
@@ -718,7 +718,7 @@
     }
   },
   "commands_pinned_v1": true,
-  "counter": 214,
+  "counter": 215,
   "globenewswire": {
     "consecutive_blocks": 5,
     "cooldown_until": "2026-12-24T17:32:31.689380+00:00",
@@ -1029,6 +1029,7 @@
     "headline|curis announces review of strategic alternatives to maximize stockholder value and receipt of nasdaq delisting determination|CRIS": "2026-12-21T14:02:32.300406+00:00",
     "headline|hepsiburada announces intent to delist american depositary shares from nasdaq and deregister with the sec|HEPS": "2026-12-19T00:47:44.104927+00:00",
     "headline|iht fiscal first three quarter revenues and pre depreciation income jump|IHT": "2026-12-19T00:47:36.501059+00:00",
+    "headline|investor alert pomerantz law firm reminds investors with losses on their investment in red cat holdings inc of class action lawsuit and upcoming deadlines rcat|RCAT": "2026-12-24T15:29:27.949619+00:00",
     "headline|loop industries welcomes canada india trade milestone highlights us 146 million investment in gujarat|LOOP": "2026-12-21T10:04:07.140523+00:00",
     "headline|neurosense reports 35 lower nerve damage biomarker nfl p 0 001 with earlier primec treatment in exploratory phase 2b als analysis|NRSN": "2026-12-21T13:01:11.865765+00:00",
     "headline|pharmala announces termination of license agreement with jupiter neurosciences and return of u s rights to ala 002|JUNS": "2026-12-19T00:47:39.053347+00:00",
@@ -1065,6 +1066,8 @@
     "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|STRF": "2026-12-18T22:16:07.389960+00:00",
     "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|STRK": "2026-12-18T22:16:06.428790+00:00",
     "https://www.prnewswire.com/news-releases/evochip-appoints-jerry-conrad-as-non-executive-chairman-of-the-board-302972024.html|VALU": "2026-12-18T22:16:05.477248+00:00",
+    "https://www.prnewswire.com/news-releases/investor-alert-pomerantz-law-firm-reminds-investors-with-losses-on-their-investment-in-red-cat-holdings-inc-of-class-action-lawsuit-and-upcoming-deadlines--rcat-302974830.html|RCAT": "2026-12-24T15:29:27.949619+00:00",
+    "https://www.prnewswire.com/news-releases/investor-alert-pomerantz-law-firm-reminds-investors-with-losses-on-their-investment-in-red-cat-holdings-inc-of-class-action-lawsuit-and-upcoming-deadlines--rcat-302974830.html|RCAT|detail": "2026-12-24T15:29:43.674236+00:00",
     "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html|CAPS": "2026-12-18T22:16:03.260909+00:00",
     "https://www.prnewswire.com/news-releases/luca-mining-clarifies-technical-disclosure-related-to-the-cozamin-mine-302971921.html|RS": "2026-12-18T22:16:02.307762+00:00",
     "https://www.prnewswire.com/news-releases/mosaic-announces-quarterly-dividend-of-0-22-per-share-302971867.html|MOS": "2026-12-18T22:16:09.628935+00:00",
