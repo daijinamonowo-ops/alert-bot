@@ -98,9 +98,8 @@ SEC_13D_ATOM = _sec_atom("SC 13D")
 # (주소, 출처 표시, 한 번에 처리할 최신 항목 수)
 PRESS_RELEASE_FEEDS = [
     (PR_NEWSWIRE_RSS, "PR Newswire", 200),
-    (GLOBENEWSWIRE_RSS, "GlobeNewswire", 200),
-    (GLOBENEWSWIRE_EARNINGS_RSS, "GlobeNewswire", 100),
-    (GLOBENEWSWIRE_MA_RSS, "GlobeNewswire", 100),
+    # GlobeNewswire는 2026-12-25 Haram 지시로 수집하지 않는다.
+    # 반복 HTTP 403 차단 때문에 피드 목록에서 제외했다.
     (BUSINESS_WIRE_RSS, "Business Wire", 300),
     (NEWSWIRE_RSS, "ACCESS Newswire", 200),
 ]
