@@ -15,15 +15,7 @@
       "last_status": "http_403"
     }
   },
-  "body_retry": {
-    "20261222184591en": {
-      "attempts": 1,
-      "first_seen": "2026-12-26T03:07:05.161178+00:00",
-      "holds": 2,
-      "next_retry": "2026-12-26T05:15:10.952165+00:00",
-      "updated": "2026-12-26T03:47:06.898333+00:00"
-    }
-  },
+  "body_retry": {},
   "commands_pinned_v1": true,
   "counter": 215,
   "globenewswire": {
