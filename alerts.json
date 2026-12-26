@@ -19,9 +19,9 @@
     "20261225594305fr": {
       "attempts": 1,
       "first_seen": "2026-12-26T07:02:27.273000+00:00",
-      "holds": 4,
-      "next_retry": "2026-12-26T15:34:40.107364+00:00",
-      "updated": "2026-12-26T15:04:40.107364+00:00"
+      "holds": 5,
+      "next_retry": "2026-12-26T17:04:40.084263+00:00",
+      "updated": "2026-12-26T15:36:31.841049+00:00"
     },
     "https://www.newswire.com/newsroom/en/publishing-and-media/new-to-the-street-show-%23786-premieres-tonight-on-bloomberg-television-with-safespa-1565302": {
       "attempts": 1,
