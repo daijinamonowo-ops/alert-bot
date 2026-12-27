@@ -9,13 +9,21 @@
   "accumulation_last_scan": "2026-12-26T00:58:27.581148+00:00",
   "body_cooldowns": {
     "Business Wire": {
-      "consecutive_blocks": 58,
-      "cooldown_until": "2026-12-27T05:09:06.451177+00:00",
-      "last_attempt_at": "2026-12-27T03:09:06.451177+00:00",
+      "consecutive_blocks": 59,
+      "cooldown_until": "2026-12-27T13:10:46.525131+00:00",
+      "last_attempt_at": "2026-12-27T11:10:46.525131+00:00",
       "last_status": "http_403"
     }
   },
-  "body_retry": {},
+  "body_retry": {
+    "20261227754320en": {
+      "attempts": 1,
+      "first_seen": "2026-12-27T11:10:46.604426+00:00",
+      "holds": 0,
+      "next_retry": "2026-12-27T11:40:46.604426+00:00",
+      "updated": "2026-12-27T11:10:46.604426+00:00"
+    }
+  },
   "commands_pinned_v1": true,
   "counter": 215,
   "globenewswire": {
