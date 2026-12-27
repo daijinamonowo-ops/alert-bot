@@ -9,26 +9,26 @@
   "accumulation_last_scan": "2026-12-26T00:58:27.581148+00:00",
   "body_cooldowns": {
     "Business Wire": {
-      "consecutive_blocks": 60,
-      "cooldown_until": "2026-12-27T15:12:35.642129+00:00",
-      "last_attempt_at": "2026-12-27T13:12:35.642129+00:00",
+      "consecutive_blocks": 61,
+      "cooldown_until": "2026-12-27T17:13:08.970567+00:00",
+      "last_attempt_at": "2026-12-27T15:13:08.970567+00:00",
       "last_status": "http_403"
     }
   },
   "body_retry": {
     "20261227017372en": {
-      "attempts": 1,
+      "attempts": 2,
       "first_seen": "2026-12-27T12:10:45.207632+00:00",
       "holds": 2,
-      "next_retry": "2026-12-27T15:12:35.642129+00:00",
-      "updated": "2026-12-27T13:44:32.487614+00:00"
+      "next_retry": "2026-12-27T15:43:09.037264+00:00",
+      "updated": "2026-12-27T15:13:09.037264+00:00"
     },
     "20261227754320en": {
       "attempts": 1,
       "first_seen": "2026-12-27T11:10:46.604426+00:00",
-      "holds": 2,
-      "next_retry": "2026-12-27T15:12:35.642129+00:00",
-      "updated": "2026-12-27T13:12:35.676532+00:00"
+      "holds": 3,
+      "next_retry": "2026-12-27T17:13:08.970567+00:00",
+      "updated": "2026-12-27T15:13:09.039305+00:00"
     }
   },
   "commands_pinned_v1": true,
