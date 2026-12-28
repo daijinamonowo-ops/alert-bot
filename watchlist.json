@@ -962,6 +962,17 @@
     "source": "SEC 공시 (8-K)",
     "title": "8-K - Playboy, Inc. (0001803914) (Filer)"
   },
+  "POM": {
+    "added_at": "2026-12-28T13:32:17.011986+00:00",
+    "catalysts": [
+      "상장유지 기준 회복"
+    ],
+    "company": "POMDOCTOR Ltd",
+    "exchange": "Nasdaq",
+    "link": "https://www.sec.gov/Archives/edgar/data/1877971/000121390026132823/0001213900-26-132823-index.htm",
+    "source": "SEC 공시 (6-K)",
+    "title": "6-K - POMDOCTOR Ltd (0001877971) (Filer)"
+  },
   "PPHC": {
     "added_at": "2026-12-18T22:15:56.800810+00:00",
     "catalysts": [
