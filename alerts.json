@@ -6,7 +6,7 @@
     "RNTX": "2026-12-24",
     "XRX": "2026-12-23"
   },
-  "accumulation_last_scan": "2026-12-28T15:44:42.541014+00:00",
+  "accumulation_last_scan": "2026-12-28T15:48:38.516844+00:00",
   "body_cooldowns": {
     "Business Wire": {
       "consecutive_blocks": 72,
@@ -512,6 +512,13 @@
       "holds": 2,
       "next_retry": "2026-12-28T16:08:54.430461+00:00",
       "updated": "2026-12-28T14:08:54.499673+00:00"
+    },
+    "20261228990945en": {
+      "attempts": 0,
+      "first_seen": "2026-12-28T15:48:51.792219+00:00",
+      "holds": 1,
+      "next_retry": "2026-12-28T16:08:54.430461+00:00",
+      "updated": "2026-12-28T15:48:51.792219+00:00"
     }
   },
   "commands_pinned_v1": true,
