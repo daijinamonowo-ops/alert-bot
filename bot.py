@@ -463,6 +463,569 @@ def normalize_company(name):
     return " ".join(words)
 
 
+# ============================================================
+# 한글 종목명 표기 (2026-12-28 Haram 승인)
+# 표기 형식: 한글명(티커). 예: 가이아(GAIA)
+# 1) 자주 나오는 종목은 수동 사전으로 고정한다.
+# 2) 사전에 없으면 영문 회사명을 규칙 기반으로 음차한다.
+# 3) 음차가 애매하면(숫자·약어 위주 등) 영문명(티커)로 폴백한다.
+# 음차는 완벽하지 않다. 토스 등 실제 한글 종목명과 다를 수 있다.
+# ============================================================
+KOREAN_TICKER_NAMES = {
+    "GAIA": "가이아",
+    "NTZ": "나투치",
+    "EDTK": "스킬풀 크래프트맨 에듀케이션 테크놀로지",
+    "INTS": "인텐시티 테라퓨틱스",
+    "CRWS": "크라운 크래프츠",
+    "AGMH": "에이지엠에이치",
+    "IPDN": "아이피디엔",
+    "ELUT": "이엘유티",
+    "ALT": "에이엘티",
+    "SDOT": "에스디엇",
+    "XRTX": "엑스알티엑스",
+    "ADGM": "에이디지엠",
+    "IBG": "아이비지",
+    "BBLG": "비비엘지",
+    "FEMY": "페미",
+    "BIRD": "버드",
+    "BCYC": "비씨와이씨",
+    "BGMS": "비지엠에스",
+    "AWX": "아발론홀딩스",
+    "IPM": "아이피엠",
+    "RCT": "알씨티",
+    "NAAS": "나스",
+    "RCAT": "레드캣",
+    "GPRO": "고프로",
+    "MTEK": "엠텍",
+    "PLBY": "플레이보이",
+    "ACIU": "에이씨이뮨",
+    "ANNA": "아나",
+    "LGHL": "라이온그룹홀딩",
+    "AAPL": "애플",
+    "MSFT": "마이크로소프트",
+    "NVDA": "엔비디아",
+    "TSLA": "테슬라",
+    "AMZN": "아마존",
+    "META": "메타",
+    "GOOGL": "알파벳",
+    "GOOG": "알파벳",
+    "NFLX": "넷플릭스",
+    "AMD": "에이엠디",
+    "INTC": "인텔",
+    "MU": "마이크론",
+    "PLTR": "팔란티어",
+    "COIN": "코인베이스",
+    "MSTR": "스트래티지",
+    "SMCI": "슈퍼마이크로컴퓨터",
+    "ARM": "암홀딩스",
+    "AVGO": "브로드컴",
+    "CRM": "세일즈포스",
+    "ORCL": "오라클",
+    "ADBE": "어도비",
+    "PYPL": "페이팔",
+    "UBER": "우버",
+    "ABNB": "에어비앤비",
+    "SHOP": "쇼피파이",
+    "SQ": "블록",
+    "XYZ": "블록",
+    "HOOD": "로빈후드",
+    "SOFI": "소파이",
+    "RIVN": "리비안",
+    "LCID": "루시드",
+    "NIO": "니오",
+    "XPEV": "샤오펑",
+    "LI": "리오토",
+    "BABA": "알리바바",
+    "PDD": "핀둬둬",
+    "JD": "징둥닷컴",
+    "BIDU": "바이두",
+    "TSM": "대만반도체",
+    "ASML": "에이에스엠엘",
+    "MRNA": "모더나",
+    "BNTX": "바이오엔테크",
+    "NVAX": "노바백스",
+    "SAVA": "카사바사이언스",
+    "OCGN": "오큐젠",
+    "SNDL": "선다이얼그로워스",
+    "TLRY": "틸레이",
+    "CGC": "캐노피그로스",
+    "ACB": "오로라캐나비스",
+    "FFIE": "패러데이퓨처",
+    "MULN": "뮬런오토모티브",
+    "NKLA": "니콜라",
+    "GOEV": "카누",
+    "WKHS": "워크호스",
+    "BLNK": "블링크차징",
+    "CHPT": "차지포인트",
+    "PLUG": "플러그파워",
+    "FCEL": "퓨얼셀에너지",
+    "BE": "블룸에너지",
+    "RUN": "선런",
+    "ENPH": "인페이즈에너지",
+    "SEDG": "솔라엣지",
+    "SPWR": "선파워",
+    "MAXN": "맥시온솔라",
+    "CSIQ": "캐나디안솔라",
+    "JKS": "징코솔라",
+    "DQ": "다코뉴에너지",
+    "SOL": "에머렌",
+    "ARRY": "어레이테크놀로지스",
+    "SHLS": "숄스테크놀로지스",
+    "NOVA": "선노바에너지",
+    "FLNC": "플루언스에너지",
+    "STEM": "스템",
+    "EOSE": "이오스에너지",
+    "AMPX": "앰프리우스테크놀로지스",
+    "ENVX": "엔빅스",
+    "SLDP": "솔리드파워",
+    "QS": "퀀텀스케이프",
+    "MVST": "마이크로바스트",
+    "FREY": "프레이르배터리",
+    "ABAT": "아메리칸배터리테크놀로지",
+    "LICY": "리사이클",
+    "GEVO": "지보",
+    "AMTX": "아메티스",
+    "CLNE": "클린에너지퓨얼스",
+    "HYZN": "하이즌모터스",
+    "HYLN": "하일리온",
+    "XOS": "엑소스",
+    "REE": "리 오토모티브",
+    "INDI": "인디세미컨덕터",
+    "LAZR": "루미나",
+    "VLDR": "벨로다인",
+    "OUST": "오스터",
+    "INVZ": "이노비즈테크놀로지스",
+    "MVIS": "마이크로비전",
+    "LIDR": "에이아이",
+    "AEVA": "아에바테크놀로지스",
+    "CPTN": "셉턴",
+    "HIMS": "힘스앤허스헬스",
+    "TDOC": "텔라닥헬스",
+    "AMWL": "아메리칸웰",
+    "GDRX": "굿알엑스",
+    "DOCS": "도씨미티",
+    "OSCR": "오스카헬스",
+    "CLOV": "클로버헬스",
+    "ALHC": "얼라인먼트헬스케어",
+    "RXRX": "리커전파마슈티컬스",
+    "BEAM": "빔테라퓨틱스",
+    "CRSP": "크리스퍼테라퓨틱스",
+    "EDIT": "에디타스메디슨",
+    "NTLA": "인텔리아테라퓨틱스",
+    "VERV": "버브테라퓨틱스",
+    "PRME": "프라임메디슨",
+    "FATE": "페이트테라퓨틱스",
+    "ALLO": "알로젠테라퓨틱스",
+    "CRBU": "카리부바이오사이언시스",
+    "SANA": "사나바이오테크놀로지",
+    "DNA": "징코바이오웍스",
+    "TWST": "트위스트바이오사이언스",
+    "PACB": "퍼시픽바이오사이언시스",
+    "ILMN": "일루미나",
+    "TXG": "텐엑스지노믹스",
+    "ME": "23앤드미",
+    "RGEN": "리플리전",
+    "TMO": "써모피셔사이언티픽",
+    "DHR": "다나허",
+    "A": "애질런트테크놀로지스",
+    "WAT": "워터스",
+    "MTD": "메틀러톨레도",
+    "BIO": "바이오래드",
+    "TECH": "바이오테크네",
+    "QGEN": "퀴아젠",
+    "CRL": "찰스리버래버러토리즈",
+    "MEDP": "메드페이스",
+    "ICLR": "아이콘",
+    "IQV": "아이큐비아",
+    "LH": "랩코프",
+    "DGX": "퀘스트다이그노스틱스",
+    "EXAS": "이그잭트사이언시스",
+    "GH": "가던트헬스",
+    "NTRA": "나테라",
+    "FLGT": "풀전트지네틱스",
+    "MYGN": "미리아드지네틱스",
+    "NEO": "네오지노믹스",
+    "CDNA": "케어디엑스",
+    "AKYA": "아코야바이오사이언시스",
+    "NSTG": "나노스트링테크놀로지스",
+    "SQSP": "스퀘어스페이스",
+    "WIX": "윅스닷컴",
+    "GDDY": "고대디",
+    "NET": "클라우드플레어",
+    "DDOG": "데이터독",
+    "SNOW": "스노우플레이크",
+    "MDB": "몽고디비",
+    "CFLT": "컨플루언트",
+    "ESTC": "엘라스틱",
+    "SPLK": "스플렁크",
+    "TEAM": "아틀라시안",
+    "ZS": "지스케일러",
+    "CRWD": "크라우드스트라이크",
+    "PANW": "팔로알토네트웍스",
+    "FTNT": "포티넷",
+    "OKTA": "옥타",
+    "S": "센티넬원",
+    "TENB": "테너블",
+    "RPD": "래피드7",
+    "VRNS": "바라니스시스템즈",
+    "QLYS": "퀄리스",
+    "CHKP": "체크포인트소프트웨어",
+    "CYBR": "사이버아크",
+    "GEN": "젠디지털",
+    "NLOK": "노턴라이프록",
+    "AKAM": "아카마이테크놀로지스",
+    "FSLY": "패스트리",
+    "LLNW": "라임라이트네트웍스",
+    "CDNS": "케이던스디자인시스템즈",
+    "SNPS": "시놉시스",
+    "ANSS": "앤시스",
+    "PTC": "피티씨",
+    "ADSK": "오토데스크",
+    "INTU": "인튜이트",
+    "WDAY": "워크데이",
+    "NOW": "서비스나우",
+    "HUBS": "허브스팟",
+    "ZEN": "젠데스크",
+    "DOCU": "도큐사인",
+    "BOX": "박스",
+    "DBX": "드롭박스",
+    "ZM": "줌비디오커뮤니케이션즈",
+    "RNG": "링센트럴",
+    "FIVN": "파이브나인",
+    "LPSN": "라이브퍼슨",
+    "APPN": "아피언",
+    "PATH": "유아이패스",
+    "AI": "씨쓰리에이아이",
+    "SOUN": "사운드하운드에이아이",
+    "BBAI": "빅베어에이아이",
+    "GFAI": "가드포스에이아이",
+    "CXAI": "씨엑스앱",
+    "UPST": "업스타트",
+    "AFRM": "어펌홀딩스",
+    "LC": "렌딩클럽",
+    "OPEN": "오픈도어테크놀로지스",
+    "RDFN": "레드핀",
+    "Z": "질로우",
+    "COMP": "컴패스",
+    "EXPI": "익스피월드홀딩스",
+    "UWMC": "유나이티드홀세일모기지",
+    "RKT": "로켓컴퍼니즈",
+    "LDI": "론디포",
+    "GHLD": "길드홀딩스",
+    "PFSI": "페니맥파이낸셜",
+    "COOP": "미스터쿠퍼그룹",
+    "ESNT": "에센트그룹",
+    "NMIH": "엔엠아이홀딩스",
+    "MTG": "엠지아이스포츠",
+    "RDN": "라디안그룹",
+    "ACT": "인액트홀딩스",
+}
+
+_KOREAN_WORD_NAMES = {
+    "therapeutics": "테라퓨틱스", "pharmaceuticals": "파마슈티컬스",
+    "pharmaceutical": "파마슈티컬", "pharma": "파마",
+    "biosciences": "바이오사이언시스", "bioscience": "바이오사이언스",
+    "biotechnology": "바이오테크놀로지", "biotechnologies": "바이오테크놀로지스",
+    "biotech": "바이오테크", "technologies": "테크놀로지스",
+    "technology": "테크놀로지", "energy": "에너지", "medical": "메디컬",
+    "health": "헬스", "healthcare": "헬스케어", "systems": "시스템즈",
+    "system": "시스템", "group": "그룹", "holdings": "홀딩스",
+    "holding": "홀딩", "international": "인터내셔널", "global": "글로벌",
+    "capital": "캐피탈", "financial": "파이낸셜", "industries": "인더스트리즈",
+    "industry": "인더스트리", "solutions": "솔루션즈", "solution": "솔루션",
+    "labs": "랩스", "laboratories": "래버러토리즈", "sciences": "사이언시스",
+    "science": "사이언스", "networks": "네트웍스", "network": "네트워크",
+    "communications": "커뮤니케이션즈", "communication": "커뮤니케이션",
+    "semiconductor": "세미컨덕터", "semiconductors": "세미컨덕터스",
+    "electronics": "일렉트로닉스", "electric": "일렉트릭",
+    "motors": "모터스", "motor": "모터", "automotive": "오토모티브",
+    "aviation": "에이비에이션", "aerospace": "에어로스페이스",
+    "defense": "디펜스", "resources": "리소시스", "resource": "리소스",
+    "materials": "머티리얼스", "material": "머티리얼", "mining": "마이닝",
+    "metals": "메탈스", "metal": "메탈", "gold": "골드", "silver": "실버",
+    "oil": "오일", "gas": "가스", "power": "파워", "solar": "솔라",
+    "battery": "배터리", "batteries": "배터리즈", "charging": "차징",
+    "software": "소프트웨어", "digital": "디지털", "data": "데이터",
+    "cloud": "클라우드", "security": "시큐리티", "cyber": "사이버",
+    "robotics": "로보틱스", "robot": "로봇", "drones": "드론즈",
+    "drone": "드론", "space": "스페이스", "satellite": "새틀라이트",
+    "cannabis": "캐나비스", "therapeutic": "테라퓨틱",
+    "diagnostics": "다이그노스틱스", "genomics": "지노믹스",
+    "genetics": "지네틱스", "oncology": "온콜로지", "immunology": "이뮤놀로지",
+    "vaccine": "백신", "vaccines": "백신스", "clinical": "클리니컬",
+    "surgical": "서지컬", "devices": "디바이시스", "device": "디바이스",
+    "products": "프로덕츠", "product": "프로덕트", "services": "서비스즈",
+    "service": "서비스", "partners": "파트너스", "partner": "파트너",
+    "ventures": "벤처스", "venture": "벤처", "investments": "인베스트먼츠",
+    "investment": "인베스트먼트", "properties": "프로퍼티즈",
+    "property": "프로퍼티", "realty": "리얼티", "estate": "이스테이트",
+    "foods": "푸즈", "food": "푸드", "beverages": "베버리지즈",
+    "beverage": "베버리지", "brands": "브랜즈", "brand": "브랜드",
+    "retail": "리테일", "stores": "스토어즈", "store": "스토어",
+    "media": "미디어", "entertainment": "엔터테인먼트", "games": "게임즈",
+    "game": "게임", "gaming": "게이밍", "sports": "스포츠",
+    "education": "에듀케이션", "learning": "러닝", "crafts": "크래프츠",
+    "craft": "크래프트", "skillful": "스킬풀", "craftsman": "크래프트맨",
+    "intensity": "인텐시티", "bright": "브라이트", "quantum": "퀀텀",
+    "cassava": "카사바", "leap": "리프", "nova": "노바", "crown": "크라운", "gaia": "가이아",
+    "red": "레드", "cat": "캣", "blue": "블루", "green": "그린",
+    "black": "블랙", "white": "화이트", "north": "노스", "south": "사우스",
+    "east": "이스트", "west": "웨스트", "american": "아메리칸",
+    "america": "아메리카", "united": "유나이티드", "national": "내셔널",
+    "first": "퍼스트", "new": "뉴", "next": "넥스트", "prime": "프라임",
+    "advanced": "어드밴스드", "applied": "어플라이드", "general": "제너럴",
+    "dynamic": "다이나믹", "dynamics": "다이나믹스", "future": "퓨처",
+    "futures": "퓨처스", "vision": "비전", "visions": "비전스",
+    "innovation": "이노베이션", "innovations": "이노베이션즈",
+    "discovery": "디스커버리", "research": "리서치", "development": "디벨롭먼트",
+    "management": "매니지먼트", "consulting": "컨설팅",
+    "logistics": "로지스틱스", "transport": "트랜스포트",
+    "transportation": "트랜스포테이션", "airlines": "에어라인즈",
+    "airline": "에어라인", "hotels": "호텔즈", "hotel": "호텔",
+    "resorts": "리조츠", "resort": "리조트", "casino": "카지노",
+    "casinos": "카지노스", "bank": "뱅크", "bancorp": "뱅콥",
+    "bancshares": "뱅셰어스", "insurance": "인슈어런스", "insurers": "인슈어러즈",
+    "mortgage": "모기지", "lending": "렌딩", "credit": "크레딧",
+    "payments": "페이먼츠", "payment": "페이먼트", "commerce": "커머스",
+    "marketplace": "마켓플레이스", "platforms": "플랫폼즈",
+    "platform": "플랫폼", "works": "웍스", "work": "워크",
+    "labs": "랩스", "studio": "스튜디오", "studios": "스튜디오스",
+    "pictures": "픽처스", "films": "필름즈", "film": "필름",
+    "music": "뮤직", "audio": "오디오", "video": "비디오",
+    "wireless": "와이어리스", "mobile": "모바일", "internet": "인터넷",
+    "online": "온라인", "interactive": "인터랙티브", "social": "소셜",
+    "travel": "트래블", "tourism": "투어리즘", "cruise": "크루즈",
+    "marine": "마린", "shipping": "쉬핑", "freight": "프레이트",
+    "construction": "컨스트럭션", "engineering": "엔지니어링",
+    "infrastructure": "인프라스트럭처", "environmental": "인바이런멘탈",
+    "environment": "인바이런먼트", "water": "워터", "waste": "웨이스트",
+    "recycling": "리사이클링", "agriculture": "애그리컬처",
+    "farming": "파밍", "farms": "팜즈", "farm": "팜",
+    "nutrition": "뉴트리션", "wellness": "웰니스", "fitness": "피트니스",
+    "beauty": "뷰티", "cosmetics": "코스메틱스", "apparel": "어패럴",
+    "fashion": "패션", "luxury": "럭셔리", "home": "홈",
+    "house": "하우스", "living": "리빙", "life": "라이프",
+    "care": "케어", "caring": "케어링", "senior": "시니어",
+    "children": "칠드런", "kids": "키즈", "pet": "펫", "pets": "펫츠",
+    "animal": "애니멀", "animals": "애니멀즈", "veterinary": "베테리너리",
+}
+
+# 영문 음절 -> 한글 음차용 자모 조합 표
+_HANGUL_CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+_HANGUL_JUNG = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
+_HANGUL_JONG = " ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"
+
+
+def _hangul_syllable(cho, jung, jong=""):
+    ci = _HANGUL_CHO.index(cho)
+    ji = _HANGUL_JUNG.index(jung)
+    ki = _HANGUL_JONG.index(jong) if jong else 0
+    return chr(0xAC00 + (ci * 21 + ji) * 28 + ki)
+
+
+def _transliterate_word(word):
+    """영문 단어 하나를 한글로 음차한다. 애매하면 None을 돌려준다."""
+    w = word.lower()
+    if w in _KOREAN_WORD_NAMES:
+        return _KOREAN_WORD_NAMES[w]
+    if not w.isalpha() or len(w) < 2:
+        return None
+    # 모음이 거의 없는 약어형 단어는 음차하지 않는다.
+    if not re.search(r"[aeiouy]", w):
+        return None
+    if len(w) <= 4 and w.isupper():
+        return None
+    # 자음이 3개 이상 뭉친 단어는 약어일 가능성이 커 음차하지 않는다.
+    # (str/spr/scr/thr/chr 같은 흔한 어두 묶음은 예외)
+    _cluster = re.search(r"[^aeiouy]{3,}", w)
+    if _cluster and _cluster.group(0) not in (
+            "str", "spr", "scr", "thr", "chr", "phr", "sch", "squ",
+            "ntr", "mpl", "mbl", "ndr", "ngl", "rgl", "stl", "scl"):
+        return None
+    # 자주 쓰는 자음 묶음과 모음 묶음을 먼저 치환한다.
+    replacements = [
+        ("sch", "슈"), ("sh", "쉬"), ("ch", "치"), ("th", "스"),
+        ("ph", "프"), ("ck", "크"), ("qu", "퀴"), ("x", "엑스"),
+        ("tion", "션"), ("sion", "전"), ("cian", "션"),
+        ("ough", "오"), ("augh", "오"), ("eigh", "에이"),
+        ("igh", "아이"), ("ture", "처"), ("sure", "슈어"),
+    ]
+    # 단순 음절 파서: 자음(들)+모음(들) 단위로 끊는다.
+    consonant_cho = {
+        "b": "ㅂ", "c": "ㅋ", "d": "ㄷ", "f": "ㅍ", "g": "ㄱ",
+        "h": "ㅎ", "j": "ㅈ", "k": "ㅋ", "l": "ㄹ", "m": "ㅁ",
+        "n": "ㄴ", "p": "ㅍ", "q": "ㅋ", "r": "ㄹ", "s": "ㅅ",
+        "t": "ㅌ", "v": "ㅂ", "w": "ㅇ", "y": "ㅇ", "z": "ㅈ",
+    }
+    vowel_jung = {
+        "a": "ㅏ", "e": "ㅔ", "i": "ㅣ", "o": "ㅗ", "u": "ㅜ",
+        "ai": "ㅐ", "ay": "ㅐ", "ea": "ㅣ", "ee": "ㅣ", "ei": "ㅔ",
+        "ey": "ㅔ", "ie": "ㅣ", "oa": "ㅗ", "oo": "ㅜ", "ou": "ㅏ",
+        "ow": "ㅗ", "oi": "ㅗ", "oy": "ㅗ", "au": "ㅗ", "aw": "ㅗ",
+        "eu": "ㅠ", "ue": "ㅜ", "ui": "ㅟ", "ia": "ㅣ", "io": "ㅣ",
+        "ya": "ㅑ", "ye": "ㅖ", "yo": "ㅛ", "yu": "ㅠ",
+        "wa": "ㅘ", "we": "ㅞ", "wi": "ㅟ", "wo": "ㅝ",
+    }
+    # 어말 무음 e 제거 (예: life -> 라이프 계열은 사전/폴백에 맡긴다)
+    core = w
+    core = core.replace("igh", "ai").replace("gh", "")
+    if core.startswith("kn"):
+        core = core[1:]
+    if core.startswith("wr"):
+        core = core[1:]
+    if len(core) > 3 and core.endswith("e") and core[-2] not in "aeiou":
+        core = core[:-1]
+    out = []
+    i = 0
+    n = len(core)
+    while i < n:
+        # 자음 묶음 처리
+        two = core[i:i + 2]
+        if two in ("sh", "ch", "th", "ph", "ck", "ng", "qu"):
+            cho_map = {"sh": "ㅅ", "ch": "ㅊ", "th": "ㅅ", "ph": "ㅍ",
+                       "ck": "ㅋ", "ng": "ㅇ", "qu": "ㅋ"}
+            cho = cho_map[two]
+            i += 2
+            if two == "ng" and i >= n:
+                out.append(_hangul_syllable("ㅇ", "ㅡ", "ㅇ"))
+                break
+        elif core[i] in consonant_cho:
+            cho = consonant_cho[core[i]]
+            # w/y 뒤 모음은 이중모음으로 합친다.
+            if core[i] in "wy" and i + 1 < n and core[i:i + 2] in vowel_jung:
+                out.append(_hangul_syllable("ㅇ", vowel_jung[core[i:i + 2]]))
+                i += 2
+                continue
+            i += 1
+            # 겹자음은 앞 자음을 받침/으 음절로 흘린다.
+            if i < n and core[i] in consonant_cho and core[i] not in "wy":
+                # 다음 자음이 모음을 만나면 현재 자음은 '으'로 발음한다.
+                if i + 1 < n and core[i + 1] in "aeiouy":
+                    out.append(_hangul_syllable(cho, "ㅡ"))
+                    continue
+                jong_map = {"b": "ㅂ", "d": "ㄷ", "g": "ㄱ", "k": "ㄱ",
+                            "l": "ㄹ", "m": "ㅁ", "n": "ㄴ", "p": "ㅂ",
+                            "r": "ㄹ", "s": "ㅅ", "t": "ㅅ", "x": "ㄱ"}
+                # 모음 없는 자음 연속은 애매하므로 폴백한다.
+                if i + 1 >= n:
+                    out.append(_hangul_syllable(cho, "ㅡ"))
+                    continue
+        elif core[i] in "aeiou":
+            cho = "ㅇ"
+        else:
+            return None
+        # 모음 처리
+        if i < n and core[i:i + 2] in vowel_jung:
+            jung = vowel_jung[core[i:i + 2]]
+            i += 2
+        elif i < n and core[i] in "aeiou":
+            jung = vowel_jung[core[i]]
+            i += 1
+            # y가 모음 뒤에 붙으면 이중모음처럼 처리한다.
+            if i < n and core[i] == "y":
+                i += 1
+        elif i < n and core[i] == "y":
+            jung = "ㅣ"
+            i += 1
+        else:
+            jung = "ㅡ"
+        # 받침 처리: 다음이 자음+자음/끝이면 받침으로 붙인다.
+        jong = ""
+        if i < n and core[i] in "bcdfgklmnprstxz":
+            nxt = core[i + 1] if i + 1 < n else ""
+            if not nxt or nxt not in "aeiouy":
+                jong_map = {"b": "ㅂ", "c": "ㄱ", "d": "ㄷ", "f": "ㅍ",
+                            "g": "ㄱ", "k": "ㄱ", "l": "ㄹ", "m": "ㅁ",
+                            "n": "ㄴ", "p": "ㅂ", "r": "ㄹ", "s": "ㅅ",
+                            "t": "ㅅ", "x": "ㄱ", "z": "ㅅ"}
+                # 어말 자음은 받침보다 '으' 음절이 자연스러운 경우가 많다.
+                if not nxt and core[i] in "bcdfgpstz":
+                    jong = ""
+                else:
+                    jong = jong_map.get(core[i], "")
+                    if jong:
+                        i += 1
+        out.append(_hangul_syllable(cho, jung, jong))
+    result = "".join(out)
+    if not result or len(result) > 24:
+        return None
+    return result
+
+
+def _korean_company_name(company):
+    """영문 회사명을 한글명으로 바꾼다. 애매하면 None."""
+    if not company:
+        return None
+    text = str(company).strip()
+    if not text:
+        return None
+    # 이미 한글이면 그대로 쓴다.
+    if re.search(r"[가-힣]", text):
+        return re.sub(r"\s+", " ", text)
+    # 숫자·특수문자 위주 이름은 음차하지 않는다.
+    if re.search(r"\d", text):
+        return None
+    words = re.findall(r"[A-Za-z][A-Za-z'\-]*", text)
+    if not words:
+        return None
+    # 법인 접미사는 떼어낸다. Holdings/Group은 이름 일부로 남긴다.
+    drop = {"inc", "incorporated", "corp", "corporation", "co", "company",
+            "ltd", "limited", "llc", "plc", "lp", "sa", "nv", "ag",
+            "the", "and", "&"}
+    kept = [w for w in words if w.lower().strip(".'-") not in drop]
+    if not kept:
+        return None
+    # 약어(모음 없는 대문자 단어)가 절반을 넘으면 폴백한다.
+    acronym_like = sum(1 for w in kept
+                       if len(w) <= 5 and w.isupper()
+                       and not re.search(r"[AEIOU]", w))
+    if acronym_like and acronym_like * 2 >= len(kept):
+        return None
+    parts = []
+    for word in kept:
+        clean = word.strip(".'-")
+        if not clean:
+            continue
+        # CamelCase 분리 (예: BioLine -> Bio Line)
+        subwords = re.findall(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+",
+                              clean)
+        if not subwords:
+            subwords = [clean]
+        converted = []
+        for sub in subwords:
+            piece = _transliterate_word(sub)
+            if piece is None:
+                return None
+            converted.append(piece)
+        parts.append("".join(converted))
+    if not parts:
+        return None
+    return " ".join(parts)
+
+
+def _display_name(ticker, company=""):
+    """종목 표시명을 '한글명(티커)' 형식으로 돌려준다.
+
+    사전에 있으면 사전 한글명, 없으면 영문 회사명 음차,
+    음차가 애매하면 영문명(티커), 회사명도 없으면 티커만 쓴다.
+    """
+    symbol = str(ticker or "").strip().upper()
+    if not symbol:
+        return str(company or "").strip()
+    korean = KOREAN_TICKER_NAMES.get(symbol)
+    if not korean:
+        korean = _korean_company_name(company)
+    if korean:
+        return f"{korean}({symbol})"
+    name = str(company or "").strip()
+    if name:
+        # 영문명이 티커와 같으면 중복 표기하지 않는다.
+        if name.upper() == symbol:
+            return symbol
+        return f"{name}({symbol})"
+    return symbol
+
+
 def _security_rank(ticker, info):
     """같은 회사의 여러 증권 중 보통주 티커를 고르기 위한 순위."""
     name = info.get("name", "")
@@ -3783,7 +4346,7 @@ def format_fast_alert(number, ticker, company, item, matches, market,
         "SEC 공시 (6-K)": "SEC 6-K 공시",
     }.get(source, (source + " 보도자료") if source else "출처 확인 불가")
     lines = [
-        f"🚨 <b>ALERT #{number} · {esc(ticker)} · 빠른 알림</b>",
+        f"🚨 <b>ALERT #{number} · {esc(_display_name(ticker, company))} · 빠른 알림</b>",
         f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
         "",
         f"🏢 {esc(company or '회사명 확인 불가')}",
@@ -3835,8 +4398,8 @@ def format_alert(number, ticker, company, item, matches, risks, market, exchange
         "SEC 공시 (6-K)": "SEC 6-K 공시",
     }.get(source, (source + " 보도자료") if source else "출처 확인 불가")
 
-    header = (f"📋 <b>{esc(ticker)} 상세 분석</b>" if detail
-              else f"🚨 <b>ALERT #{number} · {esc(ticker)}</b>")
+    header = (f"📋 <b>{esc(_display_name(ticker, company))} 상세 분석</b>" if detail
+              else f"🚨 <b>ALERT #{number} · {esc(_display_name(ticker, company))}</b>")
     lines = [
         header,
         f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
@@ -4075,7 +4638,7 @@ def format_halt_alert(number, event, company, market, exchange, resumed=False):
     long_halt = bool(resumed and halt_hours is not None and halt_hours >= 24)
     title = "장기 정지 후 거래 재개" if long_halt else ("거래 재개" if resumed else "거래정지")
     lines = [
-        f"🚨 <b>ALERT #{number} · {esc(event['symbol'])} · {title}</b>",
+        f"🚨 <b>ALERT #{number} · {esc(_display_name(event['symbol'], company or event.get('name')))} · {title}</b>",
         f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
         "",
         f"🏢 {esc(company or event.get('name') or '회사명 확인 불가')}",
@@ -4185,7 +4748,7 @@ def format_scheduled_summary(number, events):
         toss = toss_stock_url(event["ticker"])
         lines.append(
             f"• {event['date']:%m/%d} · <a href=\"{html.escape(toss, quote=True)}\">"
-            f"<b>{esc(event['ticker'])}</b></a> · {esc(price_text)} · {esc(type_ko)}"
+            f"<b>{esc(_display_name(event['ticker'], event.get('company')))}</b></a> · {esc(price_text)} · {esc(type_ko)}"
         )
         detail = " · ".join(part for part in [event.get("company"), event.get("name")] if part)
         if detail:
@@ -4293,7 +4856,7 @@ def format_insider_alert(number, buy, item, market, exchange):
     price = market.get("price")
     price_text = _fmt_price(price) if price is not None else "가격 확인 불가"
     lines = [
-        f"🚨 <b>ALERT #{number} · {esc(buy['ticker'])}</b>",
+        f"🚨 <b>ALERT #{number} · {esc(_display_name(buy['ticker'], buy.get('company')))}</b>",
         f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
         "",
         f"🏢 {esc(buy.get('company') or '회사명 확인 불가')}",
@@ -4325,7 +4888,7 @@ def format_13d_alert(number, ticker, company, percent, item, market, exchange):
     price = market.get("price")
     price_text = _fmt_price(price) if price is not None else "가격 확인 불가"
     lines = [
-        f"🚨 <b>ALERT #{number} · {esc(ticker)}</b>",
+        f"🚨 <b>ALERT #{number} · {esc(_display_name(ticker, company))}</b>",
         f"{esc(exchange or '거래소 확인 불가')} · <b>{esc(price_text)}</b>",
         "",
         f"🏢 {esc(company or '회사명 확인 불가')}",
@@ -4806,7 +5369,7 @@ def _ticker_header(ticker, ctx, market, title):
     change = market.get("change_pct")
     change_text = f" · 전일 대비 {change:+.1f}%" if change is not None else ""
     return [
-        f"{title} <b>{esc(ticker)}</b>",
+        f"{title} <b>{esc(_display_name(ticker, info.get('name')))}</b>",
         f"{esc(info.get('exchange') or '거래소 확인 불가')} · <b>{esc(price_text)}</b>{esc(change_text)}",
         f"🏢 {esc(info.get('name') or '회사명 확인 불가')}",
     ]
@@ -5167,7 +5730,7 @@ def build_report_messages(ticker, ctx):
         first.append("• 최근 본문과 과거 공시에서 워런트·전환사채·증자·ATM 조건이 확인되지 않았어요.")
 
     # 2부: 급등 점수표 + 가짜 상승
-    second = [f"🚀 <b>{esc(ticker)} 급등 포착 종합 점수</b>", "",
+    second = [f"🚀 <b>{esc(_display_name(ticker, ctx['by_ticker'].get(ticker, {}).get('name')))} 급등 포착 종합 점수</b>", "",
               f"<b>{surge['score']:.1f}점 / 100 · {esc(surge['grade'])}</b>",
               f"획득 {surge['raw']:.1f} / 확인 가능 만점 {surge['available_max']:.0f}"
               f" → 정규화 {surge['normalized']:.1f}점"
@@ -5203,7 +5766,7 @@ def build_report_messages(ticker, ctx):
     second += ["", "점수는 확정 예측이 아니라 가능성 지표예요. 원문과 함께 보세요."]
 
     # 3부: 지지·저항·ATR·오버행·체크리스트·결론
-    third = [f"🎯 <b>{esc(ticker)} 진입 판단</b>", "",
+    third = [f"🎯 <b>{esc(_display_name(ticker, ctx['by_ticker'].get(ticker, {}).get('name')))} 진입 판단</b>", "",
              f"진입 체크리스트: <b>{entry_score}점 · {esc(entry_grade)}</b>"]
     third.extend(f"{mark} {esc(text)}" for mark, text in checks)
     levels = support_resistance(market)
@@ -5264,7 +5827,7 @@ def build_report_messages(ticker, ctx):
     third += ["", "등급은 참고용이에요. 매매 결정은 원문 확인 후 직접 하세요."]
 
     # 4부: 계산·수량 (기존 계산/수량 명령 내용)
-    fourth = [f"🧮 <b>{esc(ticker)} 계산 · 수량</b>", ""]
+    fourth = [f"🧮 <b>{esc(_display_name(ticker, ctx['by_ticker'].get(ticker, {}).get('name')))} 계산 · 수량</b>", ""]
     if price:
         fourth.append(f"• 현재가 {_fmt_price_krw(price)} 기준 상승 가격")
         for pct in (10, 20, 50, 100):
@@ -5811,7 +6374,7 @@ def _format_surge_list(scored):
         rvol_text = _rvol_text(rvol)
         toss_url = html.escape(toss_stock_url(row["ticker"]), quote=True)
         lines.append(
-            f"<b>{rank}. {esc(row['ticker'])}</b> · {esc(row['company'])} "
+            f"<b>{rank}. {esc(_display_name(row['ticker'], row.get('company')))}</b> · {esc(row['company'])} "
             f"(<a href=\"{toss_url}\">토스</a>)"
         )
         lines.append(
@@ -5924,7 +6487,7 @@ def check_surge_alerts(alerts, ctx, dry_run=False, send_func=None,
         rvol_text = _rvol_text(rvol)
         toss_url = html.escape(toss_stock_url(row["ticker"]), quote=True)
         lines.append(
-            f"<b>{esc(row['ticker'])}</b> · {esc(row['company'])} "
+            f"<b>{esc(_display_name(row['ticker'], row.get('company')))}</b> · {esc(row['company'])} "
             f"(<a href=\"{toss_url}\">토스</a>)")
         lines.append(
             f"   {esc(row['exchange'])} · {_fmt_price_krw(market['price'])} · "
@@ -6849,7 +7412,7 @@ def _format_accumulation_rows(scored, esc):
         change_text = f"{change:+.1f}%" if change is not None else "등락률 확인 불가"
         toss_url = html.escape(toss_stock_url(row["ticker"]), quote=True)
         lines.append(
-            f"<b>{rank}. {esc(row['ticker'])}</b> · {esc(row['company'])} "
+            f"<b>{rank}. {esc(_display_name(row['ticker'], row.get('company')))}</b> · {esc(row['company'])} "
             f"(<a href=\"{toss_url}\">토스</a>)"
         )
         lines.append(
@@ -7080,7 +7643,7 @@ def check_accumulation_alerts(alerts, ctx, watchlist=None, dry_run=False,
             lines = [
                 "🚀 <b>급등 포착 · 급등 전 임박 신호</b>",
                 "",
-                f"<b>{esc0(row['ticker'])}</b> · {esc0(row['company'])} "
+                f"<b>{esc0(_display_name(row['ticker'], row.get('company')))}</b> · {esc0(row['company'])} "
                 f"(<a href=\"{toss_url}\">토스</a>)",
                 f"{esc0(row['exchange'])} · {_fmt_price_krw(market['price'])} · "
                 f"당일 {float(market.get('change_pct') or 0):+.1f}%",
@@ -7192,7 +7755,7 @@ def handle_command(command, alerts, ctx):
         lines = ["🔔 <b>가격 알림 목록</b>", ""]
         for alert in price_alerts:
             arrow = "이하로 내려가면" if alert.get("direction") == "below" else "이상으로 오르면"
-            lines.append(f"• {esc(alert['ticker'])} {_fmt_price(alert['target'])} {arrow} 알림")
+            lines.append(f"• {esc(_display_name(alert['ticker'], ctx['by_ticker'].get(alert['ticker'], {}).get('name')))} {_fmt_price(alert['target'])} {arrow} 알림")
         return "\n".join(lines), None
     if name == "알림삭제":
         ticker = command["ticker"]
@@ -7200,8 +7763,8 @@ def handle_command(command, alerts, ctx):
         alerts["price_alerts"] = [a for a in before if a.get("ticker") != ticker]
         removed = len(before) - len(alerts["price_alerts"])
         if removed:
-            return f"🗑️ {esc(ticker)} 가격 알림 {removed}개를 삭제했어요.", None
-        return f"{esc(ticker)} 가격 알림이 등록돼 있지 않아요.", None
+            return f"🗑️ {esc(_display_name(ticker, ctx['by_ticker'].get(ticker, {}).get('name')))} 가격 알림 {removed}개를 삭제했어요.", None
+        return f"{esc(_display_name(ticker, ctx['by_ticker'].get(ticker, {}).get('name')))} 가격 알림이 등록돼 있지 않아요.", None
     if name == "수량":
         account, risk_pct, entry, stop = command["numbers"]
         result = calc_position_size(account, risk_pct, entry, stop)
@@ -7248,14 +7811,14 @@ def handle_command(command, alerts, ctx):
         })
         arrow = "이하로 내려가면" if direction == "below" else "이상으로 오르면"
         now_text = f"현재가 {_fmt_price(price)} · " if price is not None else "현재가 확인 불가 · "
-        return (f"🔔 {esc(ticker)} 가격 알림을 등록했어요.\n"
+        return (f"🔔 {esc(_display_name(ticker, ctx['by_ticker'].get(ticker, {}).get('name')))} 가격 알림을 등록했어요.\n"
                 f"{now_text}{_fmt_price(target)} {arrow} 알려드릴게요."), _toss_buttons(ticker)
     if name == "계산":
         numbers = command["numbers"]
         avg_price, quantity = numbers[0], numbers[1]
         market = _ctx_market(ctx, ticker)
         price = market.get("price")
-        lines = [f"🧮 <b>{esc(ticker)} 평단 계산</b>", "",
+        lines = [f"🧮 <b>{esc(_display_name(ticker, ctx['by_ticker'].get(ticker, {}).get('name')))} 평단 계산</b>", "",
                  f"• 평단가 {_fmt_price_krw(avg_price)} · {quantity:,.0f}주"
                  f" · 매수금액 {_fmt_money_krw(avg_price * quantity)}"]
         effective_avg, effective_qty = avg_price, quantity
@@ -7306,7 +7869,7 @@ def check_price_alerts(alerts, dry_run=False, send_func=None):
             continue
         arrow = "이하로 내려왔어요" if alert.get("direction") == "below" else "이상으로 올랐어요"
         message = (
-            f"🔔 <b>가격 알림 · {html.escape(ticker)}</b>\n\n"
+            f"🔔 <b>가격 알림 · {html.escape(_display_name(ticker))}</b>\n\n"
             f"목표가 {_fmt_price(alert['target'])} {arrow}.\n"
             f"현재가 <b>{_fmt_price(price)}</b>"
         )
@@ -8634,6 +9197,20 @@ def run(dry_run=False, watch=False):
 def self_test():
     global _FX_FETCH_ENABLED
     _FX_FETCH_ENABLED = False  # 자체 테스트에서는 실제 환율 API를 부르지 않는다.
+    # 한글 종목명 표기: 사전 / 음차 / 폴백
+    assert _display_name("GAIA", "Gaia, Inc.") == "가이아(GAIA)"
+    assert _display_name("NTZ", "Natuzzi S.p.A.") == "나투치(NTZ)"
+    assert _display_name("EDTK", "Skillful Craftsman Education Technology Ltd") == \
+        "스킬풀 크래프트맨 에듀케이션 테크놀로지(EDTK)"
+    assert _display_name("INTS", "Intensity Therapeutics, Inc.") == \
+        "인텐시티 테라퓨틱스(INTS)"
+    assert _display_name("CRWS", "Crown Crafts, Inc.") == "크라운 크래프츠(CRWS)"
+    _trans = _display_name("NVTA", "Nova Therapeutics, Inc.")
+    assert _trans.endswith("(NVTA)") and "테라퓨틱스" in _trans, _trans
+    assert _display_name("ABCD", "") == "ABCD"
+    assert _display_name("EFGH", "XQZ 123 Holdings") == "XQZ 123 Holdings(EFGH)"
+    assert _display_name("ZZZZ", "ZZZZ") == "ZZZZ"
+
     # gzip 해제
     assert decode_bytes(gzip.compress("임상 결과".encode())) == "임상 결과"
 
@@ -8771,7 +9348,7 @@ def self_test():
          "ratio": 3.0, "note": ""},
         "Nasdaq", text,
     )
-    assert "ALERT #91 · ABCD" in message
+    assert "ALERT #91 · ABCD Therapeutics Inc(ABCD)" in message
     assert "발표 시각: 2026-12-19 07:19 한국시간" in message
     assert "미국 동부시간: 2026-12-18 17:19" in message
     assert "강한 촉매" in message and "워런트" in message
@@ -9029,7 +9606,7 @@ def self_test():
         92, "ABCD", "ABCD Therapeutics Inc", item, matches,
         {"price": 1.00, "change_pct": 12.0}, "Nasdaq", text,
         cross=["Business Wire"])
-    assert "ALERT #92 · ABCD · 빠른 알림" in fast_message
+    assert "ALERT #92 · ABCD Therapeutics Inc(ABCD) · 빠른 알림" in fast_message
     assert "교차 확인" in fast_message and "Business Wire" in fast_message
     assert "공매도 비율" not in fast_message
     assert "상세 분석은 바로 이어서" in fast_message
@@ -9037,7 +9614,7 @@ def self_test():
         0, "ABCD", "ABCD Therapeutics Inc", item, matches, {},
         {"price": 1.00, "volume": 1_200_000, "ratio": 3.0},
         "Nasdaq", text, detail=True, cross=["SEC 8-K 공시", "Yahoo Finance"])
-    assert "ABCD 상세 분석" in detail_message
+    assert "ABCD Therapeutics Inc(ABCD) 상세 분석" in detail_message
     assert "SEC 8-K 공시, Yahoo Finance" in detail_message
 
     # 상세 실패 시 빠른 알림은 재발송하지 않고 상세만 재시도한다.
@@ -9607,7 +10184,7 @@ def self_test():
     surge_reply, surge_buttons = build_surge_list_message(
         surge_ctx, candidates=surge_candidates,
         market_func=lambda ticker: surge_markets[ticker])
-    assert "<b>1. ABCD</b>" in surge_reply and "급등 점수" in surge_reply
+    assert "<b>1. ABCD Therapeutics Inc(ABCD)</b>" in surge_reply and "급등 점수" in surge_reply
     assert "RVOL 5.00x" in surge_reply and "QRST" in surge_reply
     for excluded_ticker in ("OTCX", "ABCDW", "EFGH", "IJKL", "MNOP"):
         assert excluded_ticker not in surge_reply
@@ -10036,7 +10613,7 @@ def self_test():
         accum_ctx, candidates=accum_candidates,
         market_func=lambda ticker: accum_markets[ticker],
         catalyst_func=catalyst_stub)
-    assert "<b>1. ABCD</b>" in accum_reply and "매집 점수" in accum_reply
+    assert "<b>1. ABCD Therapeutics Inc(ABCD)</b>" in accum_reply and "매집 점수" in accum_reply
     assert "QRST" not in accum_reply and "EFGH" not in accum_reply
     assert "확률이 아니라 가능성" in accum_reply
     assert "📈 차트" in accum_reply
